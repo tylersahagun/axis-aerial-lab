@@ -4,7 +4,7 @@
 // measured against gameplay. In the air the camera keeps world up, so it does not
 // roll with the car.
 const Cam=(()=>{
-const F=typeof Flight!=='undefined'?Flight:require('./model.js');
+const F=typeof Flight!=='undefined'?Flight:require('./model.js'),A=typeof Arena!=='undefined'?Arena:require('./arena.js');
 const {add,mul,dot,cross,unit,len}=F,Z=[0,0,1];
 const defaults={fov:110,distance:270,height:100,angle:-4,stiffness:.35,swivel:10,transition:1.2};
 const limits={fov:[60,110],distance:[100,400],height:[40,200],angle:[-15,0],stiffness:[0,1],swivel:[1,10],transition:[1,2]};
@@ -42,7 +42,7 @@ function pose(arr,i,mode,settings,blend=0){
  const look=add(mul(D,Math.cos(a)),up,Math.sin(a)),camUp=add(mul(up,Math.cos(a)),D,-Math.sin(a));
  const distance=s.distance+(1-s.stiffness)*pullback*Math.min(1,len(v)/top);
  let pos=add(add(p,D,-distance),up,s.height);
- if(pos[2]<floor)pos=[pos[0],pos[1],floor];
+ pos=A.inside(pos,floor);
  return {pos,f:look,r:right,u:camUp,fov:s.fov,distance,ball:target,ballCam:!!target&&blend>=.5}
 }
 return {defaults,limits,clean,load,save,pose,nose,ball,ballRadius,ballFor}
