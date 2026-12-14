@@ -175,7 +175,7 @@ function dial(el,arr,i,roll,mode){
  circ(x,y,r,'#0a121e');path(arc(x,y,r),'#4c637f',1.5);
  for(let j=0;j<60;j++){let a=tau*j/60,q=Math.sin(a),b=-Math.cos(a);
   path([pos(q*.99,b*.99),pos(q*(j%5?.95:.89),b*(j%5?.95:.89))],j%5?'#526583':'#bdd0e4',1.2);
-  if(j%15===0)label(...pos(q*1.19,b*1.19),j/5||12,'#b6c7d9',13)}
+  if(j%15===0)label(...pos(q*1.19,b*1.19),j/5||12,'#47463f',13)}
  path(arc(x,y,r/2),'#35455c');path([pos(-.85,0),pos(.85,0)],'#35455c');path([pos(0,-.85),pos(0,.85)],'#35455c');
  if(mode==='clock'){let a=arr[i].s.spin;circ(...pos(.68*Math.cos(a),-.68*Math.sin(a)),9,gold)}
  const start=Math.max(i-55,0);

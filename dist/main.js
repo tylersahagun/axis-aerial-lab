@@ -50,7 +50,7 @@ function view(){
  else Paint.field($('field'),arr,i,mode,closeView,alt);
  Paint.dial($('stick'),arr,i,roll,mode);
  const [title,detail]=notice||Coach.notes(mode,i,arr,roll);
- $('kind').textContent=notice?'MODEL COMPARISON':recording?'PRACTICE':"COACH’S NOTE";
+ if($('kind'))$('kind').textContent=notice?'MODEL COMPARISON':recording?'PRACTICE':"COACH’S NOTE";
  $('cue').textContent=title;$('description').textContent=detail
 }
 function ui(){
@@ -95,7 +95,7 @@ function camUI(){
  $('hitbox').classList.toggle('on',Paint.opts.hitbox);
  $('camtoggle').hidden=!chaseView;$('camtoggle').disabled=noBall;
  $('camtoggle').classList.toggle('on',ballCam&&!noBall);
- $('camtoggle').textContent=noBall?'No ball in this drill':'Ball cam '+(ballCam?'on':'off')+' · Y';
+ $('camtoggle').textContent=noBall?'No ball in this drill':'Ball cam'+(ballCam?' on':'')+' · Y';
  $('camsummary').textContent='· FOV '+camSet.fov+' · '+camSet.distance+' / '+camSet.height+' / '+camSet.angle+' · stiffness '+camSet.stiffness
 }
 function toggleCam(){if(!Cam.ballFor(mode))return;ballCam=!ballCam;camUI()}

@@ -18,7 +18,7 @@
 <section class="panel controls"><div class="row spread"><div class="row"><button id="play" class="primary">Play</button><button id="back" aria-label="Previous tick">−1</button><button id="step" aria-label="Next tick">+1</button><select id="rate" aria-label="Playback speed"><option value=".05">0.05×</option><option value=".1" selected>0.1×</option><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1">1×</option></select></div><output id="stamp"></output></div>
 <input id="scrub" type="range" min="0" max="132" value="59" aria-label="Simulation tick">
 <div id="marks" class="row"></div></section>
-<section class="panel coach"><small>ONE CHANGE</small><h2 id="cue"></h2><p id="words"></p></section>
+<section class="panel coach"><h2 id="cue"></h2><p id="words"></p></section>
 <p class="fine">Precomputed in RocketSim 2.2.1 at 120 Hz. Wheel counts and reset flags come from the simulator. The drawn car approximates the hitbox. This starts at the final approach and omits wall setup and arena geometry. Times describe this example only. <a href="https://github.com/tylersahagun/axis-aerial-lab/blob/main/tools/reset_cases.py">Reproduce the cases</a></p></main>
 <script src="model.js"></script><script src="arena.js"></script><script src="camera.js"></script><script src="car.js"></script><script src="render.js"></script><script src="cases.js"></script>
 <script src="reset.js"></script></body></html>
