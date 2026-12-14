@@ -4,6 +4,8 @@
 
 An original educational flight model for Xbox controller practice. There are no game assets, game connections or automated gameplay. Open dist/index.html directly, or run `python -m http.server 8080 --bind 127.0.0.1 --directory dist` and open http://localhost:8080. No build or dependencies. GitHub changes do not automatically deploy to the private trainer.
 
+Agent rules are in AGENTS.md (CLAUDE.md imports it). Plans and notes are in docs/plans/, proposed edits to the vault notes in docs/proposals/. This is a personal project, kept apart from SixFifty work.
+
 ## Make the first rep count
 
 1. Center orbit, No roll, 30% speed. Switch between Chase and Field. Watch gold velocity continue sideways while mint thrust points inward and upward. This starts in flight. The target is a 10-second lap at 1,200 uu radius, not a launch recipe.
