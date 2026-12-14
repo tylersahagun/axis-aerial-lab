@@ -1,8 +1,7 @@
-// Skills page: Losfeld's air roll method and the basics, each with its inputs and,
-// where the flight model can, a demo and a check against what Losfeld says.
-(()=>{
-const $=id=>document.getElementById(id),P=Patterns,R=P.results();
-const {add,unit,cross,dot,len,tau}=Flight,deg=r=>r*180/Math.PI;
+// The card data behind the lessons: Losfeld's method and the basics, each with its inputs and,
+// where the flight model can, a demo name and a check name from patterns.js.
+const Cards=(()=>{
+const P=typeof Patterns!=='undefined'?Patterns:require('./patterns.js');
 const hold=[['LB','hold'],['RB','hold']];
 const groups=[
  {id:'revolution',title:'The revolution: where the car is',intro:'Held air roll spins you once every '+P.REV.toFixed(2)+' s. Losfeld treats each spin as a bar of music and times every input to it. The meter at the top right of the view tracks it.',items:[
@@ -71,7 +70,7 @@ const groups=[
   {id:'half-flip',title:'Half flip: turn around',keys:[['LT','reverse'],['A','jump'],['A + stick down','back flip'],['Stick up','cancel, about 0.2 s in'],['LB','roll over once upside down']],check:'halfFlip',demo:'halfFlip',
    text:'Reverse, back flip, then push the stick up to cancel: the flip stops pushing the rotation and you coast to upside down, facing back. Air roll over and land driving the other way, with your speed.'},
   {id:'speed-flip',title:'Speed flip',keys:[['RB','hold the whole time'],['A','short jump'],['A + stick up-left','about 15° off straight'],['Stick down','straight away, to cancel'],['LB','hold to finish the roll and land']],check:'speedFlip',demo:'speedFlip',
-   text:'From your Speed flip kickoff note, not Losfeld. The cancel keeps the nose level, so boost keeps pushing you forward while the flip rolls you over.'},
+   text:'Not from Losfeld; a common kickoff. The cancel keeps the nose level, so boost keeps pushing you forward while the flip rolls you over.'},
   {id:'stall',title:'Stall',keys:[['LB','hold'],['Stick','far right: the tornado input'],['A','press']],check:'stall',demo:'stall',
    text:'Air roll left and stick right cancel inside the dodge, so it has no direction. You get the dodge’s float with no push and no spin.'},
   {id:'lb-second-jump',title:'Let go of LB before the second jump',keys:[['A','jump, stick back'],['LB','let go'],['A','second jump, stick centred']],check:'lbJump',demo:'lbJump',
@@ -99,9 +98,9 @@ const groups=[
   {id:'wall-air',title:'Wall to air dribble',keys:[['RT','follow the ball up the wall'],['A','jump once it is above you'],['LB','hold'],['Stick','nose under the ball']],check:'wallAir',demo:'wallAir',
    text:'The right wall, the hard one with left air roll. The ball rolls into the wall, the car follows it up at full gas and jumps off under it, then the same autopilot dribbles. It doesn’t brake: here the ball already rolls ahead of you (see the next card). Your wheels face the ball as you leave the wall, and while any wheel touches it the stick does nothing. Practise it in Freeplay with Start: ball to the right wall.'},
   {id:'brake-tap',title:'Tap the brakes, well under half a second',keys:[['LT','tap as you hit the ball'],['RT','then follow']],check:'brakeTap',demo:'wallAirLongBrake',
-   text:'From your Wall to air dribble note. The demo brakes for half a second instead: the ball climbs away and the autopilot can’t get under it.'},
+   text:'A common wall-to-air tip. The demo brakes for half a second instead: the ball climbs away and the autopilot can’t get under it.'},
   {id:'from-below',title:'Hit the ball from below',keys:[['Stick','nose under the ball'],['RB','boost up into it']],check:'fromBelow',
-   text:'From your Wall to air dribble note: from the bottom, or the side and bottom for forward speed; never from the front.'},
+   text:'A common wall-to-air tip: from the bottom, or the side and bottom for forward speed; never from the front.'},
  ]},
  {id:'resets',title:'Flip resets',intro:'Three or four wheels on the ball count as landing: your jump and flip come back, and leave the ball without jumping and the flip has no timer. The wheel rule and springs are RocketSim’s; wheel grip on the ball isn’t modelled. The Jump readout says when you have one.',items:[
   {id:'flip-reset',title:'Flip reset',keys:[['LB','hold: reverse tornado'],['Stick','far left; at beat 1 of the last revolution, sweep to down over a quarter turn'],['RB','let go during the sweep'],['LB','let go once upside down']],check:'leftDown',demo:'flipReset',link:['reset.html','Compare two simulated resets'],
@@ -111,76 +110,10 @@ const groups=[
   {id:'reset-boost',title:'Let go of boost during the turn',keys:[['RB','let go as you start left, then down']],check:'resetBoost',demo:'resetBoost',
    text:'Other guides say the same: stop boosting just before the touch so all four wheels land at once. The demo keeps boosting through the same approach as the Flip reset card and misses the ball.'},
   {id:'reset-whip',title:'Keep holding down to whip the ball',keys:[['LB','let go once upside down'],['Stick','keep holding down']],check:'resetWhip',
-   text:'From your Flip reset note: once fully upside down, let go of air roll and keep holding down, so the back of the car whips the ball and pops it up more.'},
+   text:'A common flip reset tip: once fully upside down, let go of air roll and keep holding down, so the back of the car whips the ball and pops it up more.'},
  ]},
 ];
 const items=groups.flatMap(g=>g.items),byId=Object.fromEntries(items.map(x=>[x.id,x]));
-const label={agree:'Agrees',partly:'Partly',disagree:'Disagrees',finding:'Model finding'};
-const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-$('toc').innerHTML=groups.map(g=>`<a href="#${g.id}">${esc(g.title.split(':')[0])}</a>`).join('');
-$('list').innerHTML=groups.map(g=>`<section class="group" id="${g.id}"><h2>${esc(g.title)}</h2><p>${esc(g.intro)}</p>${g.items.map(x=>{
- const r=x.check&&R[x.check],badge=r?`<span class="badge ${r.verdict}">${label[r.verdict]}</span>`:x.demo?'':'<span class="badge text">Text only</span>';
- return `<article class="card${x.demo?' demo':''}" id="${x.id}" tabindex="0"><h3><span>${esc(x.title)}</span>${badge}</h3>
- <div class="keys">${x.keys.map(([k,v])=>`<span class="key"><b>${esc(k)}</b>${esc(v)}</span>`).join('')}</div>
- <p>${esc(x.text)}</p>${r?`<p class="model"><b>${r.source||(r.verdict==='finding'?'Model':'Losfeld')}:</b> ${esc(r.claim)}<br><b>Model check:</b> ${esc(r.says)}</p>`:''}
- ${x.link?`<p><a href="${x.link[0]}">${esc(x.link[1])} →</a></p>`:''}${x.demo?'<button class="watch">Watch</button>':''}</article>`}).join('')}</section>`).join('');
-// Viewer
-const view=$('view'),dialEl=$('stick'),camSet=Cam.load(),Z=[0,0,1];
-let frames=[],idx=0,clock=0,playing=true,rate=+$('slow').value,mode='chase',current=null,ringData=null,last=performance.now(),hold2=0;
-function ringsFor(c){
- if(!ringData)return [];
- const pts=P.course,prev=k=>k?pts[k-1]:[0,-3600,300],next=k=>k<pts.length-1?pts[k+1]:add(pts[k],unit(add(pts[k],pts[k-1],-1)),400);
- return pts.map((p,k)=>{const n=unit(add(next(k),prev(k),-1)),a=unit(cross(n,Z)),b=cross(a,n);return {p,a,b,r:P.ringRadius,state:k<c.ring?'done':k===c.ring?'next':'later'}})
-}
-function select(id,scroll){
- const x=byId[id];if(!x||!x.demo)return;
- current=x;
- if(x.demo==='rings'){const r=P.rings();frames=r.frames;ringData=true}
- else if(P.worldDemos[x.demo]){frames=P.worldDemos[x.demo]();ringData=null}
- else{frames=P.demo(P.patterns[x.demo],x.opts||{});ringData=null}
- idx=0;clock=0;hold2=0;playing=true;
- document.querySelectorAll('.card.on').forEach(c=>c.classList.remove('on'));$(id).classList.add('on');
- $('now').textContent=x.title;$('nowkeys').innerHTML=x.keys.map(([k,v])=>`<span class="key"><b>${esc(k)}</b>${esc(v)}</span>`).join('');
- $('scrub').max=frames.length-1;$('play').textContent='Pause';
- if(location.hash!=='#'+id)history.replaceState(null,'','#'+id);
- if(scroll&&innerWidth<900)$('viewer').scrollIntoView({behavior:'smooth',block:'start'});
- draw()
-}
-function heading(v){return [deg(Math.atan2(v[0],v[1])),deg(Math.asin(v[2]/(len(v)||1)))]}
-function draw(){
- if(!frames.length)return;
- const i=Math.max(0,Math.min(idx,frames.length-1)),{s,c}=frames[i],cam=Cam.pose(frames,i,'skill',camSet,0);
- Paint.opts.rings=ringsFor(c);
- if(mode==='chase')Paint.chase(view,frames,i,'skill',null,cam);else Paint.field(view,frames,i,'skill',true,null);
- Paint.dial(dialEl,frames,i,1,'skill');
- const ph=Cam.phase(s,cam.u,Flight.mul(cam.f,-1)),h0=heading(frames[0].s.v),h=heading(s.v),turn=((h[0]-h0[0]+540)%360)-180,climb=h[1]-h0[1];
- $('rev').textContent=s.w&&Math.abs(dot(s.w,s.f))>.5?Math.round(ph*100)+'%'+(ph<.06||ph>.94?' · beat 1':''):'—';
- $('turn').textContent=Math.abs(turn)<1?'straight':Math.round(Math.abs(turn))+'° '+(turn>0?'right':'left');
- $('climb').textContent=Math.round(climb)+'°';
- $('spd').textContent=Math.round(len(s.v))+' uu/s';
- $('inputs').textContent=(c.a?'A ':'')+(c.lb?'LB ':'')+(c.b?'B ':'')+(c.rb?'RB ':'')+(c.lt?'LT ':'')+Coach.at(c);
- $('jumpst').textContent=Flight.flipText(s);
- $('time').textContent=(i/120).toFixed(2)+' s';
- $('scrub').value=i
-}
-function tick(now){
- const dt=Math.max(0,Math.min(.1,(now-last)/1000));last=now;
- if(playing&&frames.length){
-  if(idx>=frames.length-1){hold2+=dt;if(hold2>1.2){idx=0;clock=0;hold2=0}}
-  else{clock+=dt*rate;idx=Math.min(frames.length-1,Math.floor(clock*120))}
-  draw()
- }
- requestAnimationFrame(tick)
-}
-$('list').addEventListener('click',e=>{const card=e.target.closest('.card');if(card&&!e.target.closest('a'))select(card.id,true)});
-$('list').addEventListener('keydown',e=>{if(e.key==='Enter'){const card=e.target.closest('.card');if(card)select(card.id,true)}});
-$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play';if(playing&&idx>=frames.length-1){idx=0;clock=0}};
-$('restart').onclick=()=>{idx=0;clock=0;hold2=0;playing=true;$('play').textContent='Pause';draw()};
-$('slow').onchange=()=>{rate=+$('slow').value;clock=idx/120};
-$('scrub').oninput=()=>{idx=+$('scrub').value;clock=idx/120;playing=false;$('play').textContent='Play';draw()};
-document.querySelectorAll('#mode button').forEach(b=>b.onclick=()=>{mode=b.dataset.v;document.querySelectorAll('#mode button').forEach(x=>x.classList.toggle('active',x===b));draw()});
-addEventListener('resize',draw);
-addEventListener('hashchange',()=>select(location.hash.slice(1)));
-select(byId[location.hash.slice(1)]?.demo?location.hash.slice(1):'beat-1');
-requestAnimationFrame(tick);
+return {groups,items,byId}
 })();
+if(typeof module!=='undefined')module.exports=Cards;
