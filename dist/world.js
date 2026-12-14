@@ -13,6 +13,12 @@ const {add,mul,dot,cross,unit,len,rot,cap,idle,hz}=F,dt=1/hz,Z=[0,0,1],G=[0,0,-6
 const REST=17.01,STICKY=325,MAXCAR=2300;
 const BALL={r:91.25,mass:30,drag:.03,max:6000,spin:6,e:.6,mu:.285,Y:2,A:.0003};
 const CAR={mass:180,e:.1,half:C.hitbox.size.map(x=>x/2),off:C.hitbox.offset};
+// Car against the arena, from RocketSim: friction 0.3, restitution 0.3. Inertia is a solid box the
+// size of RocketSim's Octane collision box (120.5 x 86.7 x 38.7) at mass 180, about the nose, left and roof axes.
+// The box inertia is an estimate; the game's is not published.
+const BODY={mu:.3,e:.3,box:[120.507,86.6994,38.6591]};
+BODY.I=[[1,2],[0,2],[0,1]].map(([i,j])=>CAR.mass*(BODY.box[i]**2+BODY.box[j]**2)/12);
+const invI=(s,x)=>[s.f,s.l,s.u].reduce((a,ax,k)=>add(a,ax,dot(x,ax)/BODY.I[k]),[0,0,0]);
 const lerp=(table,x)=>{
  if(x<=table[0][0])return table[0][1];
  for(let k=1;k<table.length;k++)if(x<=table[k][0]){const [a,p]=table[k-1],[b,q]=table[k];return p+(q-p)*(x-a)/(b-a)}
@@ -31,14 +37,14 @@ function align(s,n){
 const ballAt=(p=[0,0,BALL.r+1.9],v=[0,0,0],w=[0,0,0])=>({p,v,w});
 function initial({car=[0,-2800,REST],heading=[0,1,0],speed=0,ball=ballAt()}={}){
  const n=[0,0,1],f=unit(heading),l=cross(n,f);
- return {p:car,v:mul(f,speed),f,l,u:n,w:[0,0,0],spin:0,age:-1,jump:0,held:false,prevA:0,ground:true,ball,since:99,touches:0,goal:null,goalAt:0,t:0}
+ return {p:car,v:mul(f,speed),f,l,u:n,w:[0,0,0],spin:0,age:-1,jump:0,held:false,prevA:0,air:0,flip:null,ground:true,ball,since:99,touches:0,goal:null,goalAt:0,t:0}
 }
 // On a surface: drive, steer, stick, or fall off.
 function drive(s,c){
  let {n}=A.sdf(s.p),{f,l,u}=align(s,n),v=s.v;
  if(c.a&&!s.prevA){
   // Jump along the roof. The flight model adds the held-jump force and the second jump.
-  return {...s,f,l,u,v:add(v,u,292),w:s.w,jump:1,age:0,held:true,prevA:c.a,ground:false}
+  return {...s,f,l,u,v:add(v,u,292),w:s.w,jump:1,age:0,held:true,prevA:c.a,air:0,flip:null,ground:false}
  }
  const vf=dot(v,f),T=c.rb?1:clamp((c.rt||0)-(c.lt||0),-1,1);
  let acc;
@@ -56,13 +62,14 @@ function drive(s,c){
  const next=A.sdf(p),bend=len(add(next.n,n,-1))/Math.max(1e-6,len(v)*dt);
  const tangential=add(v,next.n,-dot(v,next.n)),support=STICKY+dot(tangential,tangential)*bend;
  if(dot(G,next.n)>support){
-  // Overhanging and too slow: you come off the surface with a flip still available.
-  return {...s,p,v,f,l,u,w:mul(n,yaw),jump:1,age:0,held:false,prevA:c.a,ground:false}
+  // Overhanging and too slow: you come off the surface with your flip and no timer on it
+  // (in RocketSim the 1.25 s window only runs after a jump).
+  return {...s,p,v,f,l,u,w:mul(n,yaw),jump:1,age:-1,held:false,prevA:c.a,air:-1,flip:null,ground:false}
  }
  p=add(p,next.n,REST-next.d);
  v=add(v,next.n,-dot(v,next.n));
  const frame=align({f,u},next.n);
- return {...s,p,v,...frame,w:mul(next.n,yaw),jump:0,age:-1,held:false,prevA:c.a,ground:true}
+ return {...s,p,v,...frame,w:mul(next.n,yaw),jump:0,age:-1,held:false,prevA:c.a,air:0,flip:null,ground:true}
 }
 // In the air: the flight model, then land on your wheels or bounce off the body.
 function fly(s,c){
@@ -70,20 +77,33 @@ function fly(s,c){
  const {d,n}=A.sdf(a.p),toward=dot(a.v,n)<=0;
  if(d<REST&&toward&&dot(a.u,n)>.65){
   const frame=align(a,n);
-  return {...a,...frame,p:add(a.p,n,REST-d),v:add(a.v,n,-dot(a.v,n)),w:mul(n,dot(a.w,n)),jump:0,age:-1,held:false,ground:true}
+  return {...a,...frame,p:add(a.p,n,REST-d),v:add(a.v,n,-dot(a.v,n)),w:mul(n,dot(a.w,n)),jump:0,age:-1,held:false,air:0,flip:null,ground:true}
  }
- // Body contact: push out the deepest hitbox corner and kill most of the speed into the surface.
- let deep=null;
+ // Body contact: each hitbox corner inside a surface gets a rigid impulse at that corner, with friction,
+ // so a car that lands on its nose, tail, side or roof tips and tumbles instead of sticking.
+ return body(a)
+}
+function body(a){
+ const pts=[];
  for(const x of [C.lo[0],C.hi[0]])for(const y of [C.lo[1],C.hi[1]])for(const z of [C.lo[2],C.hi[2]]){
-  const q=add(add(add(a.p,a.f,x),a.l,y),a.u,z),r=A.sdf(q);if(!deep||r.d<deep.d)deep=r
+  const r=add(add(mul(a.f,x),a.l,y),a.u,z),hit=A.sdf(add(a.p,r));if(hit.d<0)pts.push({r,...hit})
  }
- if(deep.d<0){
-  const vn=dot(a.v,deep.n);
-  a={...a,p:add(a.p,deep.n,-deep.d)};
-  if(vn<0)a.v=add(mul(add(a.v,deep.n,-vn),.95),deep.n,-CAR.e*vn);
-  a.w=mul(a.w,.9)
+ if(!pts.length)return a;
+ let v=a.v,w=a.w;
+ const kOf=(r,n)=>1/CAR.mass+dot(n,cross(invI(a,cross(r,n)),r));
+ for(let pass=0;pass<3;pass++)for(const {r,n} of pts){
+  const vq=add(v,cross(w,r)),vn=dot(vq,n);
+  if(vn>=0)continue;
+  const J=-(1+(vn<-30?BODY.e:0))*vn/kOf(r,n);
+  v=add(v,n,J/CAR.mass);w=add(w,invI(a,cross(r,n)),J);
+  const vt=add(add(v,cross(w,r)),n,-dot(add(v,cross(w,r)),n)),slip=len(vt);
+  if(slip>1e-6){
+   const t=mul(vt,-1/slip),Jt=Math.min(BODY.mu*J,slip/kOf(r,t));
+   v=add(v,t,Jt/CAR.mass);w=add(w,invI(a,cross(r,t)),Jt)
+  }
  }
- return a
+ const deep=pts.reduce((m,x)=>x.d<m.d?x:m);
+ return {...a,p:add(a.p,deep.n,-deep.d),v,w:cap(w,5.5)}
 }
 // Ball: gravity, drag, caps, then bounce off the arena with spin and friction.
 function ballStep(b){
@@ -148,6 +168,6 @@ function demo(){
   return {...idle(),rt:1,rb:+(i<150),x:clamp(-3*err,-1,1)}
  },hz*5)
 }
-return {demo,REST,STICKY,BALL,CAR,THROTTLE,CURVE,EXTRA,lerp,initial,ballAt,step,run,drive,fly,ballStep,contact,align}
+return {demo,REST,STICKY,BALL,CAR,BODY,body,THROTTLE,CURVE,EXTRA,lerp,initial,ballAt,step,run,drive,fly,ballStep,contact,align}
 })();
 if(typeof module!=='undefined')module.exports=World;

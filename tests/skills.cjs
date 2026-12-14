@@ -31,13 +31,15 @@ console.log('revolution meter: beat 1, 25, 50, 75 % and one revolution per',P.RE
 const expected={tornado:'agree',reverseTornado:'agree',holdOne:'agree',clock:'disagree',clockUpRight:'partly',ovalClock:'finding',
  doubleClock:'agree',turnLeft:'agree',turnRight:'partly',reverseClock:'agree',halfSlowA:'agree',halfFastA:'partly',halfSlowB:'agree',
  halfFastB:'agree',upDown:'agree',leftRight:'partly',exercise1:'disagree',speed:'partly',slowDown:'partly',wall:'agree',tap:'finding',rings:'finding',
- wallTouch:'finding',groundSpeed:'finding',circle:'finding'};
+ wallTouch:'finding',groundSpeed:'finding',circle:'finding',
+ frontFlip:'finding',sideFlip:'finding',backFlip:'finding',diagonalFlip:'finding',halfFlip:'finding',speedFlip:'agree',stall:'finding',lbJump:'agree',flipWindow:'finding'};
 const res=P.results();
 assert.deepStrictEqual(Object.keys(res).sort(),Object.keys(expected).sort(),'every check is listed');
 for(const [k,v] of Object.entries(res)){
  assert.strictEqual(v.verdict,expected[k],k+': '+v.says);
  assert(v.claim&&v.says&&!/NaN|undefined|Infinity/.test(v.says),k+' reads cleanly');
 }
+assert.equal(res.speedFlip.source,'Your note');assert.equal(res.lbJump.source,'Common advice');assert.equal(res.clock.source,undefined);
 console.log('checks:',Object.values(res).reduce((n,v)=>(n[v.verdict]=(n[v.verdict]||0)+1,n),{}));
 
 // Turning claims hold in sign: down-right first turns left, up-right first turns right.
@@ -67,4 +69,8 @@ const wall=P.wallExit(1);assert(Math.abs(wall.jump.ph-.25)<.05,'right wall at 25
 assert(Math.abs(P.wallExit(-1).jump.ph-.75)<.05,'left wall at 75%');
 assert(P.wallTouch().some(f=>f.s.touches>0),'the wall touch connects');
 for(const [k,d] of Object.entries(P.worldDemos)){const f=d();for(const {s} of f)assert(Arena.sdf(s.p).d>0&&Arena.sdf(s.ball.p).d>0,k+' stays in the room')}
+// Dodge demos: the half flip lands facing back; the speed flip beats boost alone to the kickoff ball.
+const hf=P.halfFlip(),land=hf.findIndex((x,i)=>i>hf.at&&x.s.ground);assert(hf[land].s.f[1]<-.9,'half flip lands facing back');
+const k=P.kickoffs();assert(k.speed.t<k.boost-.05,'speed flip '+k.speed.t+' vs boost '+k.boost);
+console.log('dodges: half flip lands facing back at',(land/120).toFixed(2),'s; kickoff boost',k.boost.toFixed(2),'front flip',k.front.t.toFixed(2),'speed flip',k.speed.t.toFixed(2));
 console.log('skills tests passed');
