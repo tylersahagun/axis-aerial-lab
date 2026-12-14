@@ -8,7 +8,8 @@ const F=typeof Flight!=='undefined'?Flight:require('./model.js');
 const {add,mul,dot,cross,unit,len}=F,Z=[0,0,1];
 const defaults={fov:110,distance:270,height:100,angle:-4,stiffness:.35,swivel:10,transition:1.2};
 const limits={fov:[60,110],distance:[100,400],height:[40,200],angle:[-15,0],stiffness:[0,1],swivel:[1,10],transition:[1,2]};
-const ball=[0,0,92],ballRadius=93,floor=30,pullback=110,top=2300;
+// Ball from RocketSim's constants: 91.25 uu radius, resting with its centre at 93.15 uu.
+const ballRadius=91.25,ball=[0,0,93.15],floor=30,pullback=110,top=2300;
 function clean(s){
  const out={};
  for(const k in defaults){const v=+(s&&s[k]);out[k]=Number.isFinite(v)?Math.min(limits[k][1],Math.max(limits[k][0],v)):defaults[k]}

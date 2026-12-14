@@ -87,6 +87,7 @@ for(const [k,[name,unit,step]] of Object.entries(camNames)){
 function camUI(){
  for(const k in camNames)$('cam-'+k).value=camSet[k];
  const noBall=!Cam.ballFor(mode);
+ $('hitbox').classList.toggle('on',Paint.opts.hitbox);
  $('camtoggle').hidden=!chaseView;$('camtoggle').disabled=noBall;
  $('camtoggle').classList.toggle('on',ballCam&&!noBall);
  $('camtoggle').textContent=noBall?'No ball in this drill':'Ball cam '+(ballCam?'on':'off')+' · Y';
@@ -94,6 +95,8 @@ function camUI(){
 }
 function toggleCam(){if(!Cam.ballFor(mode))return;ballCam=!ballCam;camUI()}
 $('camtoggle').onclick=toggleCam;
+try{Paint.opts.hitbox=localStorage.getItem('axis-hitbox')==='1'}catch{}
+$('hitbox').onclick=()=>{Paint.opts.hitbox=!Paint.opts.hitbox;try{localStorage.setItem('axis-hitbox',Paint.opts.hitbox?'1':'0')}catch{}ui()};
 $('camreset').onclick=()=>{camSet=Cam.clean(Cam.defaults);Cam.save(camSet);ui()};
 $('time').oninput=e=>seek(+e.target.value);$('next').onclick=()=>seek(Math.floor(frame)+1);$('back').onclick=()=>seek(Math.floor(frame)-1);
 $('play').onclick=()=>{if(frame>=arr.length-1)frame=0;playing=!playing;notice=alt=null;view()};

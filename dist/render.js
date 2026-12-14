@@ -14,34 +14,18 @@ function prepare(el){
  function label(x,y,t,col,size=13){c.fillStyle=col;c.textAlign='center';c.textBaseline='middle';c.font='600 '+size+'px system-ui';c.fillText(t,x,y)}
  return {c,w,h,path,circ,label}
 }
-// Original faceted vehicle. Local mesh coordinates are longitudinal, left, up.
-const mesh=[];
-function box(x,y,z,a,b,d,color,top=color,taper=1){
- const v=[-1,1].flatMap(k=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>[x+i*a*(k>0?taper:1),y+j*b*(k>0?taper:1),z+d*k]));
- [[0,3,2,1],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7],[4,5,6,7]].forEach((f,i)=>mesh.push([f.map(j=>v[j]),i===5?top:i?color:'#172638']))
-}
-box(0,0,0,54,32,11,'#16ab9e','#abfff3',.93);box(-4,0,17,31,26,10,'#1a3b52','#f7ffff',.7);
-box(-4,0,28,21,5,1,'#2cc3b3');box(39,0,12,10,6,1,'#16ab9e');
-box(-49,0,19,5,37,3,'#0b7279','#6cffe5');box(-54,0,-3,3,28,4,'#223343');box(53,0,-3,3,32,4,'#233548');
-for(let side of [-1,1]){
- box(53,side*21,5,2,8,3,white);box(-53,side*21,5,2,8,3,'#ff785c');
- box(-48,side*21,13,3,2,6,'#176774');
- for(let x of [-34,34]){
-  let wheel=(y,r)=>arc(x,-9,r,14).map(([i,k])=>[i,y*side,k]),v=wheel(27,14),u=wheel(39,14);
-  for(let j=0;j<14;j++)mesh.push([[v[j],u[j],u[j+1],v[j+1]],j%2?'#101620':'#182132']);
-  mesh.push([u,'#09131d'],[v,'#09131d'],[wheel(40,9),'#a3c1cf'],[wheel(41,6),'#24334c'],[wheel(42,3),mint]);
- }
-}
+// Draws the car from car.js. Set Paint.opts.hitbox to outline the exact hitbox.
+const opts={hitbox:false};
 function vehicle(ctx,s,project,scale,boost){
- const {f,l,u,p}=s,{path,c}=ctx;
- function pt([x,y,z]){return project(add(add(add(p,f,x*scale),l,y*scale),u,z*scale))}
+ const {path,c}=ctx,pt=v=>project(Car.toWorld(s,v,scale));
  if(boost)for(let side of [-1,1]){
   c.shadowBlur=12;c.shadowColor=gold;
-  path([[-43,side*13,6],[-130,side*10,0],[-43,side*13,-6]].map(pt),'#ff9539',1,true);
-  path([[-43,side*13,4],[-103,side*11,0],[-43,side*13,-4]].map(pt),'#fff4ad',1,true);c.shadowBlur=0
+  path([[-45,side*13,18],[-132,side*10,12],[-45,side*13,6]].map(pt),'#ff9539',1,true);
+  path([[-45,side*13,16],[-105,side*11,12],[-45,side*13,8]].map(pt),'#fff4ad',1,true);c.shadowBlur=0
  }
- const faces=mesh.map(([v,col])=>{const points=v.map(pt);return [points,col,points.reduce((t,p)=>t+p[2],0)/points.length]});
+ const faces=[...Car.mesh,...Car.wheelFaces(s)].map(([v,col])=>{const points=v.map(pt);return [points,col,points.reduce((t,p)=>t+p[2],0)/points.length]});
  for(let [pts,col] of faces.sort((a,b)=>a[2]-b[2])){path(pts,col,1,true);path([...pts,pts[0]],'#08142370',.55)}
+ if(opts.hitbox)for(const [a,b] of Car.edges)path([pt(a),pt(b)],'#ff7ab6',1.6)
 }
 function sphere({c,path,circ},bx,by,br){
  let grad=c.createRadialGradient(bx-br*.38,by-br*.55,1,bx,by,br);
@@ -108,8 +92,8 @@ function chase(el,arr,i,mode,alt,cam){
  const items=[[toCam(s.p)[2],()=>{arrow(s.f,mint,240);arrow(s.v,gold,210);vehicle(ctx,s,project,1,input.rb)}]];
  if(cam.ball){
   const q=toCam(cam.ball);
-  poly(arc(cam.ball[0],cam.ball[1],80,24).map(p=>[...p,0]),'#050b164f');
-  if(q[2]>near+93)items.push([q[2],()=>{const [bx,by]=screen(q);sphere(ctx,bx,by,93*focal/q[2])}])
+  poly(arc(cam.ball[0],cam.ball[1],Cam.ballRadius*.85,24).map(p=>[...p,0]),'#050b164f');
+  if(q[2]>near+Cam.ballRadius)items.push([q[2],()=>{const [bx,by]=screen(q);sphere(ctx,bx,by,Cam.ballRadius*focal/q[2])}])
  }
  for(const [,draw] of items.sort((a,b)=>b[0]-a[0]))draw()
 }
@@ -133,8 +117,8 @@ function field(el,arr,i,mode,close,alt){
   }
   c.setLineDash([5,6]);line(arc(0,0,1200,160).map(p=>[...p,630]),'#91c7dbba',1.6);c.setLineDash([])
  }
- const [bx,by]=project([0,0,92]),br=zoom*93;
- if(Math.abs(bx-w/2)<w/2+br&&Math.abs(by-h/2)<h/2+br){circ(bx,by+br*.86,br*.8,'#050b164f');sphere(ctx,bx,by,br)}
+ const [bx,by]=project(Cam.ball),br=zoom*Cam.ballRadius;
+ if(Cam.ballFor(mode)&&Math.abs(bx-w/2)<w/2+br&&Math.abs(by-h/2)<h/2+br){circ(bx,by+br*.86,br*.8,'#050b164f');sphere(ctx,bx,by,br)}
  if(arr.length>1){
   line(arr.map(x=>x.s.p),'#55eac646',3);
   c.shadowColor=mint;c.shadowBlur=8;line(arr.slice(Math.max(0,i-260),i+1).map(x=>x.s.p),mint,3);c.shadowBlur=0
@@ -172,5 +156,5 @@ function dial(el,arr,i,roll,mode){
  c.globalAlpha=1;let {x:a,y:b}=arr[i].c;let p=pos(a,b);
  path([[x,y],p],mint,2);circ(...p,9,mint);circ(...p,4,'#0c2831')
 }
-return {field,chase,dial,prepare,vehicle}
+return {field,chase,dial,prepare,vehicle,opts}
 })();
