@@ -1,0 +1,149 @@
+'use strict';
+const $=id=>document.getElementById(id),F=Flight;
+const bindings={lb:'Roll left',rb:'Boost',lt:'Reverse',rt:'Gas',X:'Slide',Y:'Toggle',a:'Jump',b:'Roll right'};
+let mode='orbit',roll=1,angle=0,arr,frame=0,playing=false,closeView=false,recording=false,source,alt=null,notice=null,historyList=[],held={},stick=null,keys={},pad,last=0,begin,startState,liveTime=0;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=x=>x.toFixed(2),down=k=>+!!keys[k];
+const modeButtons=[...document.querySelectorAll('nav button')];
+for(let [key,name] of Object.entries(bindings)){
+ const b=document.createElement('button');b.id='pad'+key;b.innerHTML='<b>'+key.toUpperCase()+'</b>'+name;
+ b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);held[key]=1};
+ b.onlostpointercapture=()=>held[key]=0;b.oncontextmenu=e=>e.preventDefault();$('buttons').append(b)
+}
+function move(e){
+ let r=$('stick').getBoundingClientRect();stick=F.cap([(e.clientX-r.left-r.width/2)/(.37*r.width),(e.clientY-r.top-r.height/2)/(.37*r.width)],1)
+}
+$('stick').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);move(e)};
+$('stick').onpointermove=e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))move(e)};
+$('stick').onlostpointercapture=()=>stick=null;
+window.onkeydown=e=>{if(recording&&e.code==='Space')e.preventDefault();keys[e.code]=true};
+window.onkeyup=e=>keys[e.code]=false;
+window.onblur=()=>{keys={};held={};stick=null;if(recording)finish()};
+function read(){
+ const get=i=>pad?.buttons[i]?.value||0;
+ let [x,y]=stick||F.cap([down('KeyD')-down('KeyA'),down('KeyS')-down('KeyW')],1);
+ if(!stick&&!x&&!y&&pad){x=pad.axes[0]||0;y=pad.axes[1]||0}
+ const c={x,y};let j=0;
+ for(let k of Object.keys(bindings)){
+  const index=[4,5,6,7,2,3,0,1][j],key=['KeyQ','ShiftLeft','KeyK','KeyI','KeyX','KeyY','Space','KeyE'][j++];
+  c[k]=Math.max(get(index),held[k]||0,down(key))
+ }
+ return c
+}
+function rail(){
+ let {w,h,path,c}=Paint.prepare($('rail'));c.fillStyle='#21354b';c.fillRect(0,0,w,h);
+ c.fillStyle='#60d3bc';arr.forEach(({c:a},j)=>{if(a.rb)c.fillRect(w*j/arr.length,0,w/arr.length+.25,h)})
+}
+function view(){
+ let i=clamp(Math.floor(frame),0,arr.length-1),{s,c}=arr[i];
+ $('time').value=i;$('stamp').textContent=num(i/120)+' / '+num(arr.length/120)+' s';
+ $('play').textContent=playing?'Pause':'Play';$('badge').textContent=source;
+ $('height').textContent=Math.round(s.p[2]);$('speed').textContent=Math.round(F.len(s.v));
+ $('met').textContent=mode==='orbit'?'Radius':'Spin';
+ $('radius').textContent=mode==='orbit'?Math.round(Math.hypot(...s.p.slice(0,2))):Math.round(s.spin*360/F.tau)+'°';
+ $('pos').textContent=Coach.at(c);
+ for(let key in bindings)$('pad'+key).classList.toggle('pressed',c[key]>.1);
+ $('ghost').hidden=!alt;
+ Paint.field($('field'),arr,i,mode,closeView,alt);
+ Paint.dial($('stick'),arr,i,roll,mode);
+ const [title,detail]=notice||Coach.notes(mode,i,arr,roll);
+ $('kind').textContent=notice?'MODEL COMPARISON':recording?'PRACTICE':"COACH’S NOTE";
+ $('cue').textContent=title;$('description').textContent=detail
+}
+function ui(){
+ $('roll').value=roll;$('angle').value=Math.round(angle*180/Math.PI);
+ modeButtons.forEach(b=>b.classList.toggle('active',b.dataset.m===mode));
+ $('wide').classList.toggle('active',!closeView);$('closeup').classList.toggle('active',closeView);
+ for(let id of ['again','change','time','play','back','next','roll','angle','sample','file','import','export','slow','guide'])$(id).disabled=recording;
+ modeButtons.forEach(b=>b.disabled=recording);
+ $('roll').disabled=recording||mode==='fast';$('angle').disabled=recording||mode==='fast';
+ $('roll').options[1].disabled=mode==='clock';
+ $('time').max=recording?F.count(mode)-1:arr.length-1;
+ $('practice').textContent=recording?'Stop':'Try it';
+ $('help').textContent=recording?'Drag the stick and hold buttons, or use the pad. '+(mode==='fast'?'Start with A + RB.':'Already airborne. You control boost and roll.'):'Try it records your controls in this model. Use a gamepad, touch or keys.';
+ rail();view()
+}
+function demo(m=mode){
+ mode=m;roll=+$('roll').value;angle=+$('angle').value*Math.PI/180;
+ if(mode==='clock'&&!roll)roll=1;
+ if(mode==='fast'){angle=0;roll=0}
+ frame=0;playing=false;notice=alt=null;source='MODEL DEMO';arr=F.run(mode,roll,angle);closeView=mode==='tap'||mode==='clock';ui()
+}
+function seek(i){frame=clamp(i,0,arr.length-1);playing=false;notice=alt=null;view()}
+modeButtons.forEach(b=>b.onclick=()=>{if(mode==='fast')$('roll').value='1';demo(b.dataset.m)});
+$('roll').onchange=$('angle').onchange=()=>demo();$('again').onclick=()=>demo();
+$('wide').onclick=()=>{closeView=false;ui()};$('closeup').onclick=()=>{closeView=true;ui()};
+$('time').oninput=e=>seek(+e.target.value);$('next').onclick=()=>seek(Math.floor(frame)+1);$('back').onclick=()=>seek(Math.floor(frame)-1);
+$('play').onclick=()=>{if(frame>=arr.length-1)frame=0;playing=!playing;notice=alt=null;view()};
+$('sample').onclick=()=>{
+ arr=Coach.sample(mode,roll,angle);source='SAMPLE MISS';frame={orbit:18,clock:32,tap:29,fast:22}[mode];playing=false;notice=alt=null;ui();
+ $('cue').textContent={orbit:'RB stays on through the coast',clock:'The stick runs ahead',tap:'The pulse lasts too long',fast:'The stick stays back'}[mode];
+ $('description').textContent=Coach.notes(mode,frame,arr,roll)[1]+' Select Test a change to compare.'
+};
+$('change').onclick=()=>{
+ playing=false;let index=Math.floor(frame);
+ if(index>arr.length-19)index=Math.max(0,arr.length-109);
+ frame=index;let result=Coach.test(arr,index,mode,roll,angle);alt=null;
+ if(!result)notice=['Record a longer try','At least 19 simulation ticks are needed.'];
+ else{
+ let {base,best,end,unit}=result;
+ if(base.loss-best.loss<.05)notice=['Keep this input for now','No tested change clearly improved '+unit+' from this point. Scrub earlier or choose See a miss.'];
+ else{
+  alt=best.frames;notice=[best.title+' for '+num(best.ticks/120)+' s',
+  'At '+num(end/120)+' s, '+unit+' changes from '+base.loss.toFixed(1)+' to '+best.loss.toFixed(1)+'. Purple shows the alternate path from '+num(index/120)+' s. Later controls stay the same. This comparison uses the model only.']
+ }
+ }
+ view()
+};
+function packet(){return {schema:'axis-1',mode,roll,angle,source,hz:120,created:new Date().toISOString(),frames:arr}}
+function download(obj){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj)],{type:'application/json'}));a.download='axis-'+mode+'-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+$('export').onclick=()=>download(packet());
+function restore(p){
+ if(p.schema!=='axis-1'||p.hz!==120||!['orbit','clock','fast','tap'].includes(p.mode)||![0,1,-1].includes(p.roll)||![0,Math.PI/2,Math.PI,1.5*Math.PI].includes(p.angle)||!Array.isArray(p.frames)||!p.frames.length||p.frames.length>1200)throw Error();
+ const inputs=p.frames.map(({c})=>{let obj=F.idle();for(let k in obj){
+ if(!Number.isFinite(c[k])||c[k]<(k==='x'||k==='y'?-1:0)||c[k]>1)throw Error();obj[k]=c[k]}return obj});
+ mode=p.mode;roll=p.roll;angle=p.angle;arr=F.run(mode,roll,angle,inputs);frame=0;playing=false;source='LOADED RUN';notice=alt=null;closeView=mode==='tap'||mode==='clock';ui()
+}
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async e=>{try{let f=e.target.files[0];if(!f)return;if(f.size>4000000)throw Error();restore(JSON.parse(await f.text()))}catch{$('saved').textContent='Choose an Axis model JSON export.'}finally{e.target.value=''}};
+function historyUI(){
+ $('history').replaceChildren();
+ historyList.forEach(p=>{let b=document.createElement('button');b.textContent=p.mode+' · '+new Date(p.created).toLocaleString();b.onclick=()=>{restore(p);$('manual').close()};$('history').append(b)});
+ $('saved').textContent=historyList.length?historyList.length+' recent in Field guide':''
+}
+try{historyList=JSON.parse(localStorage.getItem('axis-v1')||'[]');historyUI()}catch{historyList=[]}
+$('guide').onclick=()=>{$('manual').showModal();playing=false;view()};
+function finish(){
+ recording=false;$('count').textContent='';
+ if(!arr.length||liveTime===0){demo();return}
+ source='YOUR RUN';frame=0;historyList.unshift(packet());historyList.length=Math.min(5,historyList.length);
+ historyUI();try{localStorage.setItem('axis-v1',JSON.stringify(historyList))}catch{$('saved').textContent='Storage full. Export this run to keep it.'}
+ ui()
+}
+$('practice').onclick=()=>{
+ if(recording)return finish();
+ recording=true;playing=false;notice=alt=null;source='PRACTICE';begin=performance.now()+2400;frame=liveTime=0;
+ startState=F.initial(mode,roll,angle);arr=[{s:startState,c:read()}];ui()
+};
+function tick(now){
+ const dt=Math.min(75,now-last);last=now;
+ try{pad=Array.from(navigator.getGamepads?.()||[]).find(x=>x&&x.mapping==='standard')}catch{pad=null}
+ const connection=pad?'Pad connected':'Touch / keys';if($('connection').textContent!==connection)$('connection').textContent=connection;
+ if(recording){
+  let c=read();
+  if(now<begin){$('count').textContent=Math.ceil((begin-now)/800);arr[0].c=c;view()}
+  else{
+   $('count').textContent='';if(!liveTime)arr=[];
+   liveTime+=dt*.12*+$('slow').value;
+   while(arr.length<Math.min(liveTime,F.count(mode))){
+    arr.push({s:startState,c});startState=F.step(startState,c)
+   }
+   frame=arr.length-1;view();if(arr.length>=F.count(mode)||startState.p[2]<0)finish()
+  }
+ }else if(playing){
+  frame+=dt*.12*+$('slow').value;if(frame>=arr.length-1){playing=false;frame=arr.length-1}view()
+ }
+ requestAnimationFrame(tick)
+}
+window.onresize=()=>{rail();view()};demo();requestAnimationFrame(tick);

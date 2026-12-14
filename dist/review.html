@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Axis · Clip review</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="style.css"><style>
+video{display:block;width:100%;max-height:60vh;background:black;min-height:230px}input{max-width:100%;font:inherit}label{display:block;max-width:100%;margin:6px 0}.row{flex-wrap:wrap}section{padding:16px}#log{font:1rem monospace;color:#63f2d0}#offset{width:115px;background:#0a1424;color:white;border:1px solid #415575;border-radius:5px;padding:8px}#scrub{width:100%;accent-color:#63f2d0}.layout{margin-top:16px}.pad{justify-content:start}
+</style></head><body>
+<header><div class="bar"><div class="brand">AXIS <span>Clip review</span></div><a href="index.html">Back to lab</a></div></header>
+<main><h2 style="margin-top:24px">Pair a clip with controller inputs</h2>
+<p>Open a local Free Play recording. For the input overlay, load a matching Dell pad log. Pause at the first isolated jump, then align it with the first A press. Adjust for video delay if needed. Both files stay on this device.</p>
+<div class="row spread"><label>Video <input id="clip" type="file" accept="video/*"></label><label>Pad JSON <input id="logfile" type="file" accept=".json"></label></div>
+<div class="layout"><section class="panel"><video playsinline controls id="video"></video><input type="range" min="0" value="0" max="1" step=".001" id="scrub" aria-label="Video time">
+<div class="row"><button id="prev">−33 ms</button><button id="next">+33 ms</button><select id="rate" aria-label="Clip speed"><option value=".1">0.1×</option><option value=".25" selected>0.25×</option><option value=".5">0.5×</option><option value="1">1×</option></select><output id="stamp"></output></div>
+<p id="log">Waiting for pad log</p><div class="row"><button id="sync" disabled>Align first A here</button><label>Offset in seconds <input type="number" id="offset" step=".01" value="0"></label></div>
+<p class="fine">Pad time equals video time plus offset. Timing is approximate. The overlay shows the last observed sample. A console clip by itself only shows the video.</p></section>
+<section class="panel pad" style="display:flex"><div class="row spread"><h2>Left stick</h2><strong id="pos">Unknown</strong></div><canvas id="stick"></canvas><div id="buttons"></div><p id="summary"></p></section></div>
+<p>Record on Windows with the repository’s <code>tools/record_pad.py</code> while the same controller is attached to the PC. An Xbox clip works for visual review on its own. A separate attempt cannot restore its stick positions.</p></main>
+<script src="model.js"></script><script src="coach.js"></script><script src="render.js"></script>
+<script>
+const el=id=>document.getElementById(id),v=el('video'),offset=el('offset'),scrub=el('scrub');
+let data=[],jump=-1,url;
+const buttons={lb:'Roll left',rb:'Boost',lt:'Reverse',rt:'Gas',X:'Slide',Y:'Toggle',a:'Jump',b:'Roll right'};
+for(let k in buttons){let b=document.createElement('button');b.id='btn'+k;b.innerHTML='<b>'+k.toUpperCase()+'</b>'+buttons[k];b.tabIndex=-1;b.style.pointerEvents='none';el('buttons').append(b)}
+el('clip').onchange=e=>{if(!e.target.files[0])return;if(url)URL.revokeObjectURL(url);v.src=url=URL.createObjectURL(e.target.files[0]);offset.value=0};
+v.onloadedmetadata=()=>{scrub.max=v.duration;v.playbackRate=+el('rate').value;refresh()};
+v.onerror=()=>el('stamp').textContent='Unsupported clip. Try an H.264 MP4.';
+el('rate').onchange=e=>v.playbackRate=+e.target.value;
+scrub.oninput=()=>{v.pause();v.currentTime=+scrub.value};
+for(let [k,t] of [['prev',-1/30],['next',1/30]])el(k).onclick=()=>{v.pause();v.currentTime=Math.max(0,v.currentTime+t)};
+el('logfile').onchange=async e=>{
+ let file=e.target.files[0];if(!file)return;
+ data=[];jump=-1;offset.value=0;
+ try{
+ if(file.size>16000000)throw Error();
+ let p=JSON.parse(await file.text());
+ if(p.schema!=='axis-pad-1'||!Array.isArray(p.frames)||!p.frames.length||p.frames.length>60000)throw Error();
+ let prev=-1;
+ for(let {t,c} of p.frames){if(!Number.isFinite(t)||t<0||t<prev||Object.keys(Flight.idle()).some(k=>!Number.isFinite(c[k])||Math.abs(c[k])>1))throw Error();prev=t}
+ data=p.frames;jump=data.findIndex((f,i)=>f.c.a&&(!i||!data[i-1].c.a));
+ el('log').textContent=data.length+' samples · '+prev.toFixed(2)+' s · '+(jump<0?'No A marker':'First A at '+data[jump].t.toFixed(3)+' s');
+ }catch{el('log').textContent='Choose a Dell axis-pad-1 log.'}refresh()
+};
+el('sync').onclick=()=>{offset.value=(data[jump].t-v.currentTime).toFixed(4);refresh()};
+function refresh(){
+ const t=v.currentTime+Number(offset.value);scrub.value=v.currentTime;
+ el('sync').disabled=jump<0||!Number.isFinite(v.duration);
+ el('stamp').textContent=v.currentTime.toFixed(3)+' s';
+ let i=-1;
+ if(data.length&&t>=data[0].t&&t<=data.at(-1).t+.02){
+  let high=data.length;while(high>i+1){let m=(i+high)>>1;if(data[m].t<=t)i=m;else high=m}
+ }
+ let c=i<0?Flight.idle():data[i].c;
+ el('pos').textContent=i<0?'Unknown':Coach.at(c);
+ for(let k in buttons)el('btn'+k).classList.toggle('pressed',c[k]>.1);
+ el('stick').style.visibility=i<0?'hidden':'visible';
+ if(i>=0)Paint.dial(el('stick'),data,i,1,'clip');
+ el('summary').textContent=i<0?'No matching sample.':'Pad '+data[i].t.toFixed(3)+' s · '+Math.round((t-data[i].t)*1000)+' ms since sample';
+}
+function render(){if(!v.paused)refresh();requestAnimationFrame(render)}
+v.ontimeupdate=v.onseeked=offset.oninput=window.onresize=refresh;refresh();render()
+</script></body></html>

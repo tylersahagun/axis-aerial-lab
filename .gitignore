@@ -1,0 +1,9 @@
+captures/
+*.mp4
+*.mov
+*.webm
+*.replay
+axis-*.json
+pad-*.json
+__pycache__/
+.env*
