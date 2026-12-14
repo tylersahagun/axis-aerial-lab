@@ -53,15 +53,16 @@ function flipLeft(s){
  if(s.air<0)return Infinity;
  return s.held&&s.age<.2?DODGE.window:Math.max(0,DODGE.window-s.air)
 }
-const flipText=s=>{const k=flipLeft(s);return k==='none'?'—':k==='jump'?'ready':k==='flip'?'flipping':k==='used'?'used':k===Infinity?'flip, no timer':k>0?'flip, '+k.toFixed(2)+' s left':'used'};
+const flipText=s=>{const k=flipLeft(s);return s.wheels>=3&&k==='jump'?'wheels on ball: ready':s.reset&&k===Infinity?'reset: flip, no timer':k==='none'?'—':k==='jump'?'ready':k==='flip'?'flipping':k==='used'?'used':k===Infinity?'flip, no timer':k>0?'flip, '+k.toFixed(2)+' s left':'used'};
 function step(s,c){
- const {f,l,u,w}=s,fl=s.flip,flipping=fl&&fl.t<DODGE.time;
+ const {f,l,u,w}=s,fl=s.flip,flipping=fl&&fl.t<DODGE.time,wheels=s.wheels||0;
  // While a dodge spins you the stick does nothing, unless you pull against its pitch (a flip cancel).
  // Pitch stays locked until 0.3 s after the dodge ends. A stall (no spin) keeps air control.
- let control=true,pitchOK=!(fl&&fl.t<DODGE.time+DODGE.lock),acc=[0,0,0];
- if(flipping&&(fl.fwd||fl.side)){
+ // With any wheel touching the ball the stick does nothing; with 3 or more a dodge's spin stops too (RocketSim).
+ let control=!wheels,pitchOK=!(fl&&fl.t<DODGE.time+DODGE.lock),acc=[0,0,0];
+ if(flipping&&(fl.fwd||fl.side)&&wheels<3){
   let scale=1;control=false;
-  if(fl.fwd&&c.y&&Math.sign(c.y)===Math.sign(fl.fwd)){scale=1-Math.min(1,Math.abs(c.y));control=true}
+  if(fl.fwd&&c.y&&Math.sign(c.y)===Math.sign(fl.fwd)){scale=1-Math.min(1,Math.abs(c.y));control=!wheels}
   acc=add(mul(f,DODGE.roll*fl.side),l,DODGE.pitch*fl.fwd*scale)
  }
  if(control){

@@ -61,11 +61,16 @@ const toWorld=(s,v,scale=1)=>add(add(add(s.p,s.f,v[0]*scale),s.l,v[1]*scale),s.u
 // Suspension length per wheel: full rest length in the air, shorter where the tyre meets a surface.
 // With arena.js loaded that is any floor, ramp, wall or ceiling; without it, the floor only.
 const surface=p=>typeof Arena!=='undefined'?Arena.sdf(p):{d:p[2],n:[0,0,1]};
+// A ball in the state (s.ball) shortens it too, where the wheel's ray meets the ball.
 function suspension(s){
  return wheels.map(w=>{
   const top=toWorld(s,[w.x,w.y,w.z]),{d,n}=surface(top),k=dot(s.u,n);
-  if(k<.3)return w.rest;
-  return Math.max(0,Math.min(w.rest,(d-w.radius)/k))
+  let len=k<.3?w.rest:Math.max(0,Math.min(w.rest,(d-w.radius)/k));
+  if(s.ball){
+   const m=add(top,s.ball.p,-1),mu=dot(m,s.u),disc=mu*mu-dot(m,m)+91.25*91.25;
+   if(disc>=0){const t=mu-Math.sqrt(disc);if(t>=0)len=Math.min(len,Math.max(0,t-w.radius))}
+  }
+  return len
  })
 }
 function centres(s){const d=suspension(s);return wheels.map((w,k)=>[w.x,w.y,w.z-d[k]])}

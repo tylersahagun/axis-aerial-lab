@@ -4,7 +4,7 @@
 // Stick angles are clockwise on the stick face from far right: 0 right, 90 down, 180 left, 270 up.
 const Patterns=(()=>{
 const F=typeof Flight!=='undefined'?Flight:require('./model.js');
-const {add,mul,dot,cross,unit,len,tau,step,idle,hz,cap}=F;
+const {add,mul,dot,cross,unit,len,tau,step,idle,hz,cap,rot}=F;
 const rad=d=>d*Math.PI/180,deg=r=>r*180/Math.PI;
 const REV=tau/5.5;   // seconds per revolution at the 5.5 rad/s spin cap
 const at=(a,m=1)=>({x:m*Math.cos(rad(a)),y:m*Math.sin(rad(a))});
@@ -214,9 +214,9 @@ function groundAir({speed=1100,carry=1,hold=24,pilot={vz:300,vh:0,Kp:16,Kd:18,ga
  return f
 }
 // Wall to air: the ball rolls hard into the right wall (steep, so it climbs; the model's ramp costs it
-// about half its speed). Tap the brakes `brake` ticks, follow at full gas, jump once the ball is
-// 100 uu above you on the wall, then dribble.
-function wallAir({brake=12,v,behind,pilot={Kp:20,Kd:18,gain:100,vh:0,Kh:2}}={}){
+// about half its speed). Brake `brake` ticks (none by default), follow at full gas, jump once the ball
+// is 100 uu above you on the wall, then dribble.
+function wallAir({brake=0,v,behind,pilot={Kp:20,Kd:18,gain:74,vh:300,Kh:2}}={}){
  const W=Wd(),fly=dribblePilot(pilot);
  let jumped=null;
  return dribbleRun(W.wallStart({v,behind}),(s,i)=>{
@@ -305,8 +305,77 @@ const dodgeDemos={
  lbJump:()=>fastAerial(true),
  flipWindow:()=>dodgeRun({speed:700,hold:24,gap:Math.round(1.2*hz),base:{},seconds:3}),
 };
+// Flip resets. A steady reverse tornado (LB, stick far left, boost) from a pitched start, then at
+// beat 1 a quarter reverse clock: left, then down, over a quarter revolution, with boost released.
+// Once upside down LB is released and the stick stays down. `boost` keeps boosting; `whip:false`
+// centres the stick once upside down instead of holding down.
+function tornadoPath({pitch=40,speed=900,seconds=4}={}){
+ const W=Wd();let s={...W.initial({ball:awayBall()}),...start({pitch,speed,y:-3000,z:600}),jump:2,age:5,air:2,ground:false};
+ const out=[],beats=[];
+ for(let i=0;i<hz*seconds;i++){out.push(s);s=W.step(s,base(at(180)))}
+ for(let i=1;i<out.length;i++)if(Math.floor(revs(out[i]))>Math.floor(revs(out[i-1])))beats.push(i);
+ return {out,beats}
+}
+const resetStick=(from,{boost=false,whip=true,quarter='ld'}={})=>{
+ let k0=null,flat=false;
+ return (s,i)=>{
+  const c=base(at(180));if(i<from||quarter==='keep')return c;
+  if(k0===null)k0=revs(s);
+  const r=revs(s)-k0;Object.assign(c,at(quarter==='down'||r>=.25?90:180-360*r));c.rb=+boost;
+  if(r>=.25&&dot(s.u,Zup)<-.7)flat=true;
+  if(flat){c.lb=0;if(!whip){c.x=0;c.y=0}}
+  return c
+ }
+};
+// Place the ball where this input's own path will be `dtc` s after beat 1, one ball radius plus `gap`
+// ahead along the travel, closing at `closing` uu/s. `dodgeAfter` presses A with the stick up that long
+// after the reset, to use the flip it gave back.
+function resetRun({pitch=40,speed=900,dtc=.7,closing=700,gap=40,side=0,up=0,lead=.3,seconds=2.2,dodgeAfter=null,aim={},...o}={}){
+ const W=Wd(),{out,beats}=tornadoPath({pitch,speed}),b=beats[0],s0i=b-Math.round(lead*hz),from=b-s0i;
+ const own=resetStick(from,{...o,...aim});let s=out[s0i];const path=[];
+ for(let i=0;i<from+hz*1.6;i++){path.push(s);s=W.step(s,own(s,i))}
+ const T=from+Math.round(dtc*hz),pc=path[T],dir=unit(pc.v),e1=unit(cross(dir,Zup)),e2=cross(e1,dir),t=T/hz,vT=add(pc.v,dir,-closing);
+ const target=add(add(add(pc.p,dir,W.BALL.r+gap),e1,side),e2,up);
+ const ctl=resetStick(from,o);let resetAt=null;
+ const f=W.run({...out[s0i],ball:W.ballAt(add(add(target,vT,-t),[0,0,-325*t*t]),add(vT,[0,0,650*t])),since:99,touches:0,kick:99},(s,i)=>{
+  if(s.reset&&resetAt===null)resetAt=i;
+  const c=ctl(s,i);
+  if(dodgeAfter!==null&&resetAt!==null){const k=i-resetAt-Math.round(dodgeAfter*hz);if(k>=0&&k<3)return {...c,lb:0,rb:0,a:1,x:0,y:-1}}
+  return c
+ },Math.round(hz*seconds));
+ f.from=from;f.resetAt=f.findIndex(x=>x.s.reset);f.peak=Math.max(...f.map(x=>x.s.wheels||0));return f
+}
+// How long in the revolution after beat 1 each input keeps the belly within about 25° of the travel.
+function bellyWindow(quarter,{pitch=40,speed=900,late=0}={}){
+ const W=Wd(),{out,beats}=tornadoPath({pitch,speed}),R=beats[1]-beats[0],b=beats[0]+Math.round(late*R),ctl=resetStick(0,{quarter});
+ let s=out[b],best=-1,bestAt=0,n=0,from=null,to=null;
+ for(let i=0;i<R;i++){const d=dot(mul(s.u,-1),unit(s.v));if(d>best){best=d;bestAt=i}if(d>=.9){n++;if(from===null)from=i;to=i}s=W.step(s,ctl(s,i))}
+ return {best,at:bestAt/hz,time:n/hz,from:from===null?null:from/hz,to:to===null?null:to/hz,rev:R/hz}
+}
+// A clean touch for the rule checks: the car upside down under the ball (wheels up), rising into it.
+function underBall({vn=300,vt=0,bz=0,dx=0,dy=0,tilt=0,axis='pitch',hold=false,seconds=1.2}={}){
+ const W=Wd();let f=[0,1,0],u=[0,0,-1];const a=rad(tilt),k=axis==='pitch'?cross(u,f):f;
+ f=rot(f,k,a);u=rot(u,k,a);
+ let s={...W.initial({ball:awayBall()}),p:[0,0,1000],v:[0,vt,vn],f,u,l:cross(u,f),w:[0,0,0],ground:false,jump:2,age:5,air:2,spin:0};
+ s={...s,ball:W.ballAt([dx,8.75*Math.cos(a)+dy,1000+20.755+28+W.BALL.r+30],[0,vt,bz]),since:99,touches:0,kick:99};
+ let reset=false,peak=0,top=-1e9;const z0=s.ball.p[2];
+ for(let i=0;i<hz*seconds;i++){s=W.step(s,{...idle(),y:hold==='after'?+reset:hold?1:0});peak=Math.max(peak,s.wheels||0);if(s.reset)reset=true;top=Math.max(top,s.ball.p[2]-z0)}
+ return {reset,peak,top}
+}
+// RocketSim 2.2.1's saved runs (dist/cases.js, tools/reset_cases.py): car upside down, dodge spent,
+// rising at 400 under a ball moving at 550. Dodge (stick up) at ticks 72-77 unless `coast`.
+const RS_RESET={car:{p:[0,0,530],v:[550,0,400],f:[.87758,0,-.47943],u:[-.47943,0,-.87758]},ball:[65,0,800],ballV:[550,0,0],
+ sim:{pop:{reset:62,peak:4,flip:73,vz:301},wide:{reset:null,peak:2,vz:-443},coast:{reset:62,peak:4,vz:-376}}};
+function rsReplay(kind){
+ const W=Wd(),{car,ball,ballV}=RS_RESET,off=kind==='wide'?60:0;
+ const s0={...W.initial({ball:awayBall()}),p:car.p,v:car.v,f:car.f,u:car.u,l:cross(car.u,car.f),w:[0,0,0],ground:false,jump:2,age:5,air:2,spin:0,
+  ball:W.ballAt([ball[0],off,ball[2]],ballV),since:99,touches:0,kick:99};
+ const f=W.run(s0,(s,i)=>kind!=='coast'&&i>=72&&i<78?{...idle(),a:1,y:-1}:idle(),133);
+ return {frames:f,reset:f.findIndex(x=>x.s.reset),peak:Math.max(...f.map(x=>x.s.wheels||0)),flip:f.findIndex(x=>x.s.flip),vz:f[117].s.ball.v[2]}
+}
 const worldDemos={wallExit:()=>wallExit(1),wallTouch,groundSpeed,circle:()=>circle(1000),...dodgeDemos,
- groundAir:()=>groundAir(),wallAir:()=>wallAir(),wallAirLongBrake:()=>wallAir({brake:60})};
+ groundAir:()=>groundAir(),wallAir:()=>wallAir(),wallAirLongBrake:()=>wallAir({brake:60}),
+ flipReset:()=>resetRun({dtc:.78,dodgeAfter:.35,seconds:2.4}),resetBoost:()=>resetRun({dtc:.78,boost:true,aim:{boost:false},seconds:2.4}),resetPop:()=>rsReplay('pop').frames};
 function radius(frames){
  const pts=frames.slice(-240).map(f=>f.s.p),cx=pts.reduce((a,p)=>a+p[0],0)/pts.length,cy=pts.reduce((a,p)=>a+p[1],0)/pts.length;
  return pts.reduce((a,p)=>a+Math.hypot(p[0]-cx,p[1]-cy),0)/pts.length
@@ -427,16 +496,40 @@ const checks={
  wallAir:{claim:'Model demo: roll the ball up the right wall, follow it, jump off under it, then dribble.',run(){
   const W=Wd(),WALL=W.WALL,f=wallAir(),d=dribbleStats(f),j=f[f.from].s,sp=len(WALL.v);
   const climb=v=>{let b=W.ballAt([...WALL.ball,W.BALL.r+1.9],v),top=0;for(let i=0;i<hz*3;i++){b=W.ballStep(b);top=Math.max(top,b.p[2])}return top};
-  return {verdict:'finding',says:`The ball goes into the right wall at ${r0(sp)} uu/s, ${r0(deg(Math.atan2(WALL.v[1],WALL.v[0])))}° off straight at it, and climbs to ${r0(climb(WALL.v))} uu. That is steeper than your note's 45° for midfield: at 45° the same ball only reaches ${r0(climb([sp*Math.SQRT1_2,sp*Math.SQRT1_2,0]))} uu, because the model's ramp costs the ball about half its speed, likely more than the game does. The car taps the brakes 0.1 s, follows at full gas and jumps ${r0(j.p[2])} uu up the wall. The autopilot keeps the ball up ${d.time.toFixed(1)} s with ${d.touches} touches, up to ${r0(d.top)} uu.`}}},
+  return {verdict:'finding',says:`The ball goes into the right wall at ${r0(sp)} uu/s, ${r0(deg(Math.atan2(WALL.v[1],WALL.v[0])))}° off straight at it, and climbs to ${r0(climb(WALL.v))} uu. That is steeper than your note's 45° for midfield: at 45° the same ball only reaches ${r0(climb([sp*Math.SQRT1_2,sp*Math.SQRT1_2,0]))} uu, because the model's ramp costs the ball about half its speed, likely more than the game does. The car follows at full gas, with no brake tap, and jumps ${r0(j.p[2])} uu up the wall. The autopilot keeps the ball up ${d.time.toFixed(1)} s with ${d.touches} touches, up to ${r0(d.top)} uu.`}}},
  brakeTap:{claim:'Tap the brakes for well under half a second, so the ball gets ahead of you and you stay under it.',run(){
   const setups=[];for(const v of [[2300,500,0],[2500,700,0]])for(const behind of [300,450,600])setups.push({v,behind});
   const kept=brake=>setups.map(o=>dribbleStats(wallAir({...o,brake})).time),mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
   const none=kept(0),tap=kept(12),fifth=kept(24),half=kept(60),n=a=>a.filter(t=>t>=3).length;
   const better=mean(tap)>mean(none)+.5||n(tap)>n(none),worse=mean(half)<mean(none)-.5;
-  return {verdict:better&&worse?'agree':worse?'partly':'disagree',says:`Six wall setups, following at full gas after the tap. The autopilot keeps the ball up 3 s or more in ${n(none)} of 6 with no tap, ${n(tap)} with a 0.1 s tap, ${n(fifth)} with 0.2 s and ${n(half)} with 0.5 s (on average ${mean(none).toFixed(1)}, ${mean(tap).toFixed(1)}, ${mean(fifth).toFixed(1)} and ${mean(half).toFixed(1)} s). So half a second is too long, as you say. ${better?'A short tap helps.':`A 0.1 s tap changes little here (${mean(tap).toFixed(1)} s against ${mean(none).toFixed(1)}): the ball gets ahead anyway, because it is rolling faster than you when it reaches the wall.`}`}}},
+  return {verdict:better&&worse?'agree':worse?'partly':'disagree',says:`Six wall setups, following at full gas after the tap. The autopilot keeps the ball up 3 s or more in ${n(none)} of 6 with no tap, ${n(tap)} with a 0.1 s tap, ${n(fifth)} with 0.2 s and ${n(half)} with 0.5 s (on average ${mean(none).toFixed(1)}, ${mean(tap).toFixed(1)}, ${mean(fifth).toFixed(1)} and ${mean(half).toFixed(1)} s). So half a second is too long, as you say. ${better?'A short tap helps.':mean(tap)<mean(none)-.3?`Even a 0.1 s tap costs time here (${mean(tap).toFixed(1)} s against ${mean(none).toFixed(1)}): the ball is rolling faster than you when it reaches the wall, so it gets ahead anyway and braking only leaves you further behind. The model doesn't test the tap after your own touch into the wall, which is what the note describes.`:`A 0.1 s tap changes little here (${mean(tap).toFixed(1)} s against ${mean(none).toFixed(1)}): the ball gets ahead anyway, because it is rolling faster than you when it reaches the wall.`}`}}},
  fromBelow:{claim:'Hit the ball from below, never from the front.',run(){
   const b=airTouch('below'),f=airTouch('front');
   return {verdict:'partly',says:`In the air at 400 uu/s, the touch itself doesn't care which side you hit: RocketSim's push sends the ball off just as hard, and boosting after it you meet it again ${b.again.toFixed(2)} s later from below and ${f.again.toFixed(2)} s from the front. The difference is gravity: from below your boost holds you and the ball up (you both climb about ${r0(-b.drop)} uu in 1.5 s); from the front you both fall about ${r0(f.drop)} uu. Your note means the ground touch that sends the ball into the wall, which the model doesn't test.`}}},
+ resetRule:{claim:'Three or four wheels on the ball give your flip back; leave the ball without jumping and the flip has no timer.',source:'RocketSim',run(){
+  const sim=RS_RESET.sim,pop=rsReplay('pop'),wide=rsReplay('wide'),coast=rsReplay('coast'),offs=[[0,0],[0,20],[0,-20],[20,0],[-20,0]];
+  const tilt=(d,axis)=>[1,-1].flatMap(g=>offs.map(([dx,dy])=>underBall({tilt:g*d,axis,dx,dy,vn:400}).reset)).filter(Boolean).length;
+  const fast=offs.filter(([dx,dy])=>underBall({vn:1300,dx,dy}).reset).length;
+  const ok=pop.peak===sim.pop.peak&&wide.reset<0&&wide.peak===sim.wide.peak&&Math.abs(pop.reset-sim.pop.reset)<=2&&coast.reset>=0&&coast.flip<0;
+  return {verdict:'finding',ok,says:`Each wheel casts a ray from its spring mount; three or four hitting the ball count as landing, as on the floor. Replaying RocketSim's own runs: centred, ${pop.peak} wheels and the reset ${pop.reset-sim.pop.reset===0?'on the same tick':`${Math.abs(pop.reset-sim.pop.reset)} tick${Math.abs(pop.reset-sim.pop.reset)>1?'s':''} ${pop.reset>sim.pop.reset?'later':'sooner'}`} than RocketSim; 60 uu off centre, ${wide.peak} wheels and no reset, as in RocketSim; without the dodge the flip stays unused, with no timer. A car that isn't spinning still resets tilted ${[40,30,20].find(d=>tilt(d,'pitch')===10)}° nose to tail but only about ${[30,20,10].find(d=>tilt(d,'roll')===10)}° side to side, and its speed into the ball doesn't matter (${fast} of 5 at 1300 uu/s): the springs stop you. Wheel grip on the ball isn't modelled.`}}},
+ leftDown:{claim:'From the reverse tornado, a quarter reverse clock (left, then down) at beat 1 of the last revolution turns all four wheels to the ball.',run(){
+  const setups=[30,45,60].flatMap(pitch=>[500,1000].map(speed=>({pitch,speed})));
+  const w=q=>setups.map(o=>bellyWindow(q,o)),ld=w('ld'),keep=w('keep'),down=w('down'),n=a=>a.filter(x=>x.time>0).length;
+  const ins=ld.filter(x=>x.time>0),lo=Math.min(...ins.map(x=>x.from)),hi=Math.max(...ins.map(x=>x.to)),late=[.25,.5,.75].map(k=>n(setups.map(o=>bellyWindow('ld',{...o,late:k}))));
+  const keepIn=keep.filter(x=>x.time>0);
+  return {verdict:grade(n(ld)>=5&&n(down)===0&&n(keep)<n(ld),n(ld)>n(down)),says:`Across six reverse tornados (pitch 30°, 45°, 60°; 500 and 1000 uu/s), left then down turns your belly squarely (within about 25°) to your travel in ${n(ld)} of 6, ${lo.toFixed(2)}–${hi.toFixed(2)} s after beat 1: the touch comes late in that revolution, so start it about ${(lo+hi)/2>.7?'0.8':'0.7'} s before you meet the ball. Straight down from beat 1 never gets there (${n(down)} of 6). Staying in the reverse tornado does in ${n(keep)} of 6${keepIn.length?`, and only just before the next beat 1 (${Math.min(...keepIn.map(x=>x.from)).toFixed(2)}–${Math.max(...keepIn.map(x=>x.to)).toFixed(2)} s)`:''}. Model finding: the beat itself isn't what makes it work. Started a quarter, half or three quarters of a revolution late it squares the belly in ${late.join(', ')} of 6; beat 1 is the cue for when to start.`}}},
+ resetBoost:{claim:'Let go of boost during the quarter turn.',run(){
+  const a=resetRun({dtc:.8}),b=resetRun({dtc:.8,boost:true,aim:{boost:false}}),i=a.from+Math.round(.8*hz),grid=[];
+  for(const dtc of [.7,.75,.8,.85])for(const [side,up] of [[0,0],[15,0],[-15,0],[0,15],[0,-15]])grid.push({dtc,side,up});
+  const n=o=>grid.filter(g=>resetRun({...g,...o}).resetAt>=0).length,off=n({}),on=n({boost:true,aim:{boost:false}}),own=n({boost:true});
+  return {verdict:grade(off>on&&off>=own,off>on),says:`Boost pushes along the nose, and the nose is swinging up. Held through the turn it carries you ${r0(len(add(a[i].s.p,b[i].s.p,-1)))} uu off your line by the touch, 0.8 s later, and ${r0(len(b[i].s.v)-len(a[i].s.v))} uu/s faster. With the ball where you'd arrive without boost, letting go resets in ${off} of ${grid.length} timings and offsets; boosting in ${on}. Even with the ball moved onto the boosted line, boosting resets in ${own}.`}}},
+ resetWhip:{claim:'Once upside down, let go of air roll and keep holding down: the back of the car whips the ball up.',run(){
+  let n=0,hold=0,free=0,hi=0,lo=0,both=0,after=0,afterN=0;
+  for(const vn of [200,400])for(const vt of [0,800])for(const bz of [-200,0,300])for(const [dx,dy] of [[0,0],[0,25],[0,-25],[25,0],[-15,15]]){
+   const a=underBall({vn,vt,bz,dx,dy,hold:true}),b=underBall({vn,vt,bz,dx,dy}),c=underBall({vn,vt,bz,dx,dy,hold:'after'});n++;
+   if(a.reset)hold++;if(b.reset)free++;if(a.reset&&b.reset){both++;if(a.top>b.top+15)hi++;else if(a.top<b.top-15)lo++}
+   if(b.reset&&c.reset){afterN++;if(Math.abs(c.top-b.top)>15)after++}}
+  return {verdict:grade(hi>lo&&hold>=free,hi>lo||hold>=free),says:`${n} clean touches: the car upside down under the ball, rising into it. With any wheel on the ball the stick does nothing (RocketSim), and the springs push you off, so the back of the car never gets back to the ball: holding down only after the reset changes the ball in ${after} of ${afterN}. Holding down through the touch keeps you pitching as you arrive, and fewer resets land: ${hold} of ${n} against ${free} with the stick centred. When both reset, the ball goes higher with down held in ${hi} and lower in ${lo}. Wheel grip on the ball isn't modelled, and it may be what the whip uses.`}}},
  tap:{claim:'Air roll a little: a short tap of LB.',run(){
   let s=start({spin:false});const u0=s.u;for(let i=0;i<hz*1.5;i++)s=step(s,patterns.tap(s,i));
   return {verdict:'finding',says:`A 0.1 s tap of LB from no roll turns the car about ${r0(deg(Math.acos(dot(u0,s.u))))}° before it stops. Holding LB is one revolution every ${REV.toFixed(2)} s.`}}},
@@ -449,6 +542,6 @@ function results(){
  if(!cache){cache={};for(const [k,c] of Object.entries(checks))cache[k]={claim:c.claim,source:c.source,...c.run()}}
  return cache
 }
-return {REV,worldDemos,dodgeDemos,dribblePilot,dribbleRun,dribbleStats,groundAir,wallAir,airTouch,dodgeRun,halfFlip,kickoff,kickoffs,speedFlipRule,frontFlipRule,fastAerial,flatPush,landAt,wallExit,wallTouch,groundSpeed,circle,screenPhase,at,start,revs,base,patterns,analyze,demo,pilot,course,ringRadius,rings,forward,checks,results}
+return {REV,tornadoPath,resetStick,resetRun,bellyWindow,underBall,RS_RESET,rsReplay,worldDemos,dodgeDemos,dribblePilot,dribbleRun,dribbleStats,groundAir,wallAir,airTouch,dodgeRun,halfFlip,kickoff,kickoffs,speedFlipRule,frontFlipRule,fastAerial,flatPush,landAt,wallExit,wallTouch,groundSpeed,circle,screenPhase,at,start,revs,base,patterns,analyze,demo,pilot,course,ringRadius,rings,forward,checks,results}
 })();
 if(typeof module!=='undefined')module.exports=Patterns;

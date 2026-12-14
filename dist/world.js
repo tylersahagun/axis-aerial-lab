@@ -155,11 +155,48 @@ function contact(s,b,kick=99){
  }
  return {ball:{p:add(closest,nb,BALL.r),v:cap(bv,BALL.max),w:cap(bw,BALL.spin)},carV:cv,carW:cap(cw,5.5),extra}
 }
+// Wheels on the ball, from RocketSim (Car.cpp, btVehicleRL.cpp, CarConfig.cpp). Each wheel casts a ray
+// along -roof from its hard point, rest length + radius - 2.5 uu long (SUSPENSION_SUBTRACTION, 0.05 in
+// Bullet units of 50 uu). The ball counts like any surface. The spring pushes only the car, along the
+// ball's surface normal: (rest - 12 - length) x 500 x the wheel's scale, minus 25 (closing) or 40 damping
+// on the car's own speed along the normal, never pulling, worked in Bullet units.
+const SUSP={stiff:500,comp:25,relax:40,travel:12,sub:2.5,scale:{front:36-1/4,back:54+1/4+1.5/100},bt:50};
+function wheelRays(s,b){
+ const hits=[];
+ for(const w of C.wheels){
+  const h=add(add(add(s.p,s.f,w.x),s.l,w.y),s.u,w.z),L=w.rest+w.radius-SUSP.sub;
+  const m=add(h,b.p,-1),mu=dot(m,s.u),disc=mu*mu-(dot(m,m)-BALL.r*BALL.r);
+  if(disc<0)continue;
+  const t=mu-Math.sqrt(disc);   // first point of the ray h - u t inside the ball
+  if(t<0||t>L)continue;
+  const at=add(h,s.u,-t);hits.push({w,t,at,n:unit(add(at,b.p,-1))})
+ }
+ return hits
+}
+function suspend(s,hits){
+ let v=s.v,w=s.w;
+ for(const {w:wh,t,at,n} of hits){
+  const rest=wh.rest-SUSP.travel,len=clamp(t-wh.radius,rest-SUSP.travel,rest+SUSP.travel),r=add(at,s.p,-1);
+  const denom=dot(n,s.u),inv=denom>.1?1/denom:10,rel=denom>.1?dot(n,add(s.v,cross(s.w,r)))*inv:0;
+  let force=(rest-len)/SUSP.bt*SUSP.stiff*inv-(rel<0?SUSP.comp:SUSP.relax)*rel/SUSP.bt;
+  force=Math.max(0,force*(wh.x>0?SUSP.scale.front:SUSP.scale.back));
+  const J=force*dt*SUSP.bt;   // impulse in car-mass uu/s
+  v=add(v,n,J/CAR.mass);w=add(w,invI(s,cross(r,mul(n,J))))
+ }
+ return {v,w:cap(w,5.5)}
+}
 function step(s,c){
  let car=s.ground?drive(s,c):fly(s,c),ball=ballStep(s.ball),since=s.since+1,touches=s.touches,kick=(s.kick??99)+1;
  const hit=contact(car,ball,kick);
  // A touch counts when the car and ball were apart the tick before.
  if(hit){ball=hit.ball;car={...car,v:cap(hit.carV,MAXCAR),w:hit.carW};if(s.since>=1)touches++;if(hit.extra)kick=0;since=0}
+ // Three or four wheels on the ball count as being on the ground: jump and flip come back. Leave
+ // without jumping and you keep a flip with no timer (RocketSim's has_flip_reset).
+ const hits=car.ground?[]:wheelRays(car,ball);let reset=!!s.reset&&car.jump===1&&!car.ground;
+ if(hits.length){car={...car,...suspend(car,hits)}}
+ if(hits.length>=3){if(!(car.held&&car.age>=0&&car.age<.2))car={...car,jump:0,age:-1,held:false,air:0,flip:null};reset=false}
+ else if((s.wheels||0)>=3&&car.jump===0&&!car.ground){car={...car,jump:1,age:-1,air:-1};reset=true}
+ car={...car,wheels:hits.length,reset};
  let goal=s.goal,goalAt=s.goalAt;
  if(!goal&&Math.abs(ball.p[1])>A.BACK+BALL.r&&Math.abs(ball.p[0])<A.GOAL.half&&ball.p[2]<A.GOAL.height){goal=ball.p[1]>0?'orange':'blue';goalAt=s.t}
  if(goal&&s.t-goalAt>2){ball=ballAt();goal=null}   // put the ball back on the centre spot after a goal
@@ -188,6 +225,6 @@ function demo(){
   return {...idle(),rt:1,rb:+(i<150),x:clamp(-3*err,-1,1)}
  },hz*5)
 }
-return {demo,SETUPS,setup,roofBall,WALL,wallStart,REST,STICKY,BALL,CAR,BODY,TOUCH,body,invI,THROTTLE,CURVE,EXTRA,lerp,initial,ballAt,step,run,drive,fly,ballStep,contact,align}
+return {demo,SUSP,wheelRays,suspend,SETUPS,setup,roofBall,WALL,wallStart,REST,STICKY,BALL,CAR,BODY,TOUCH,body,invI,THROTTLE,CURVE,EXTRA,lerp,initial,ballAt,step,run,drive,fly,ballStep,contact,align}
 })();
 if(typeof module!=='undefined')module.exports=World;
