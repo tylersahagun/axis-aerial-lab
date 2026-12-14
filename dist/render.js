@@ -15,7 +15,11 @@ function prepare(el){
  return {c,w,h,path,circ,label}
 }
 // Draws the car from car.js. Set Paint.opts.hitbox to outline the exact hitbox.
-const opts={hitbox:false};
+const opts={hitbox:false,meter:true,rings:[]};
+// Rings for the Skills page: {p, a, b, r, state}, with a and b spanning the ring's face.
+function drawRings(line){
+ for(const g of opts.rings)line(Array.from({length:49},(_,k)=>{const t=k*tau/48;return add(add(g.p,g.a,g.r*Math.cos(t)),g.b,g.r*Math.sin(t))}),g.state==='done'?'#62f5d3a0':g.state==='next'?gold:'#ffc36488',g.state==='next'?4:2.5)
+}
 function vehicle(ctx,s,project,scale,boost){
  const {path,c}=ctx,pt=v=>project(Car.toWorld(s,v,scale));
  if(boost)for(let side of [-1,1]){
@@ -57,6 +61,16 @@ function sphere({c,path,circ},bx,by,br){
  for(let j=0;j<6;j++){let a=j*tau/5;path(arc(bx+(j===5?0:br*.97*Math.cos(a)),by+(j===5?0:br*.97*Math.sin(a)),br*.4,5),'#314659',1,true)}c.restore()
 }
 // Perspective view from behind the car, at game scale. cam comes from Cam.pose.
+// Revolution meter: the dot is where the roof points on screen. Top is beat 1, the hood facing you.
+function meter(ctx,x,y,r,ph){
+ const {c,path,circ,label}=ctx,at=p=>-Math.PI/2-p*tau,pt=(p,k=1)=>[x+k*r*Math.cos(at(p)),y+k*r*Math.sin(at(p))];
+ circ(x,y,r+19,'#09121ee6');path(arc(x,y,r),'#4c637f',1.5);
+ c.beginPath();c.arc(x,y,r,at(0),at(ph),true);c.strokeStyle=gold;c.lineWidth=3;c.stroke();
+ [['1',0],['25',.25],['50',.5],['75',.75]].forEach(([t,p])=>{path([pt(p,.82),pt(p,1)],p?'#8aa2bb':gold,1.5);label(...pt(p,1.42),t,p?'#a7c1d4':gold,p?9:12)});
+ path([[x,y],pt(ph,.8)],mint,2);circ(...pt(ph),5.5,mint);
+}
+// Below the overlay buttons; on narrow views they wrap, so the meter moves to mid-height.
+const meterY=(w,h)=>w<520?h/2:92;
 function chase(el,arr,i,mode,alt,cam){
  const ctx=prepare(el),{c,w,h,path,circ}=ctx,{s,c:input}=arr[i];
  const near=8,focal=(w/2)/Math.tan(cam.fov*Math.PI/360);
@@ -83,7 +97,7 @@ function chase(el,arr,i,mode,alt,cam){
  }
  const sky=c.createLinearGradient(0,0,0,h);
  sky.addColorStop(0,'#24425c');sky.addColorStop(1,'#122436');c.fillStyle=sky;c.fillRect(0,0,w,h);
- drawArena(line,poly,true);
+ drawArena(line,poly,true);drawRings(line);
  if(mode==='orbit'){
   for(let n=0;n<12;n++){let p=target(n*10/12).p;line([[p[0],p[1],0],p],'#5eb5c439')}
   c.setLineDash([5,6]);line(arc(0,0,1200,160).map(p=>[...p,630]),'#91c7dbba',1.6);c.setLineDash([])
@@ -111,7 +125,8 @@ function chase(el,arr,i,mode,alt,cam){
   poly(arc(cam.ball[0],cam.ball[1],Cam.ballRadius*.85,24).map(p=>[...p,0]),'#050b164f');
   if(q[2]>near+Cam.ballRadius)items.push([q[2],()=>{const [bx,by]=screen(q);sphere(ctx,bx,by,Cam.ballRadius*focal/q[2])}])
  }
- for(const [,draw] of items.sort((a,b)=>b[0]-a[0]))draw()
+ for(const [,draw] of items.sort((a,b)=>b[0]-a[0]))draw();
+ if(opts.meter)meter(ctx,w-46,meterY(w,h),22,Cam.phase(s,cam.u,mul(cam.f,-1)))
 }
 function field(el,arr,i,mode,close,alt){
  const ctx=prepare(el),{c,w,h,path,circ,label}=ctx,{s,c:input}=arr[i];
@@ -120,7 +135,7 @@ function field(el,arr,i,mode,close,alt){
  const eye=unit(close?[.12,-1,.22]:orb?[.46,-1,.78]:[.9,-1,.47]),right=unit(cross([0,0,1],eye)),up=cross(eye,right);
  function project(v){let q=add(v,focus,-1);return [w/2+dot(q,right)*zoom,h*.508-dot(q,up)*zoom,dot(q,eye)]}
  const line=(pts,col,weight=1)=>path(pts.map(project),col,weight);
- drawArena(line,(pts,col)=>path(pts.map(project),col,1,true),false);
+ drawArena(line,(pts,col)=>path(pts.map(project),col,1,true),false);drawRings(line);
  if(orb){
   for(let n=0;n<12;n++){
    let p=target(n*10/12).p;line([[p[0],p[1],0],p],'#5eb5c439');
@@ -147,6 +162,7 @@ function field(el,arr,i,mode,close,alt){
  const length=Math.min(w*.24,h*.32);
  arrow(s.f,mint,length);arrow(s.v,gold,length*.87);
  vehicle(ctx,s,project,size,input.rb);
+ if(opts.meter)meter(ctx,w-46,meterY(w,h),22,Cam.phase(s,up,eye));
  if(!close&&w>590){
   let x=86,y=118;circ(x,y,65,'#0a1422e8');path(arc(x,y,65),'#38556a');
   const inset=v=>{let d=add(v,s.p,-1);return[x+d[0]*.76,y-.76*(d[2]*.98+d[1]*.2),-d[1]+.2*d[2]]};
@@ -167,5 +183,5 @@ function dial(el,arr,i,roll,mode){
  c.globalAlpha=1;let {x:a,y:b}=arr[i].c;let p=pos(a,b);
  path([[x,y],p],mint,2);circ(...p,9,mint);circ(...p,4,'#0c2831')
 }
-return {field,chase,dial,prepare,vehicle,opts}
+return {field,chase,dial,prepare,vehicle,opts,meter}
 })();

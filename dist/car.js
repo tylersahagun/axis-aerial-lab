@@ -20,15 +20,42 @@ function box(x,y,z,a,b,d,color,top=color,taper=1){
  const v=[-1,1].flatMap(k=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>[x+i*a*(k>0?taper:1),y+j*b*(k>0?taper:1),z+d*k]));
  [[0,3,2,1],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7],[4,5,6,7]].forEach((f,i)=>mesh.push([f.map(j=>v[j]),i===5?top:i?color:'#172638']))
 }
-box(14,0,12.5,58.5,41.6,9.5,'#16ab9e','#abfff3',.96);   // chassis, the full hitbox footprint
-box(50,0,24,22,34,2.5,'#139b90','#9cf7ea',.92);       // hood
-box(2,0,30.5,27,31,8.3,'#1a3b52','#f7ffff',.74);       // cabin, roof at the hitbox top
-box(4,0,38.3,13,6,.5,'#2cc3b3');                       // roof stripe
-box(-41,0,33,3.5,37,2,'#0b7279','#6cffe5');            // spoiler
-box(-43,0,9,1.5,34,5.5,'#223343');box(71.5,0,8,1.2,37,5,'#233548'); // bumpers
-for(const side of [-1,1]){
- box(72.4,side*29,15,.4,8,2.6,'#f4fbff');box(-44.7,side*29,16,.4,8,2.6,'#ff785c');
- box(-41,side*31,28,1.5,1.5,4,'#176774');
+// The body is lofted through cross-sections from nose to tail. Each section gives, as [half width, height]:
+// the bottom edge, the belt line (widest), the shoulder (where glass or hood starts) and the top edge.
+const body='#16ab9e',side2='#139b90',top='#9cf7ea',roof='#abfff3',glass='#1a3b52',under='#172638',dark='#0f1c2b';
+const sections=[
+ [72.5,[32,6],[35,10],[34,13],[30,14]],    // nose
+ [62,[39,5],[41,13],[39,19],[33,20.5]],    // front of the hood
+ [24,[40,5],[41.6,17],[39,24],[33,25.5]],  // base of the windshield
+ [4,[40,5],[41.6,18],[38,25],[27,38.6]],   // top of the windshield
+ [-24,[40,5],[41.6,18],[38,25],[27,38]],   // back of the roof
+ [-39,[39,5],[41,18],[38,26],[31,30]],     // base of the rear window
+ [-44.8,[36,6],[38,16],[36,24],[32,27]],   // tail
+];
+// Points around a section, right side first: bottom, belt, shoulder, top, then mirrored on the left.
+const ringAt=([x,...pts])=>[...pts.map(([y,z])=>[x,-y,z]),...pts.slice().reverse().map(([y,z])=>[x,y,z])];
+const rings=sections.map(ringAt);
+// Colour of each band between two sections: [bottom-belt, belt-shoulder, shoulder-top, top].
+const bands=[
+ [body,side2,side2,top],     // nose to hood
+ [body,side2,side2,top],     // hood
+ [body,side2,glass,glass],   // windshield
+ [body,side2,glass,roof],    // roof
+ [body,side2,glass,glass],   // rear window
+ [body,side2,side2,top],     // deck
+];
+for(let k=0;k<rings.length-1;k++){
+ const a=rings[k],b=rings[k+1],[c0,c1,c2,c3]=bands[k];
+ const quad=(i,j,col)=>mesh.push([[a[i],a[j],b[j],b[i]],col]);
+ quad(0,1,c0);quad(1,2,c1);quad(2,3,c2);quad(3,4,c3);   // right side and top
+ quad(4,5,c2);quad(5,6,c1);quad(6,7,c0);                // left side
+ quad(7,0,under)                                         // underside
+}
+mesh.push([rings[0].slice().reverse(),dark],[rings.at(-1),dark]);   // nose and tail faces
+box(-41.5,0,32,3,37,1.6,'#0b7279','#6cffe5');                        // spoiler
+for(const s of [-1,1]){
+ box(72.6,s*25,10.5,.2,6,2,'#f4fbff');box(-44.9,s*27,18,.1,7,2.4,'#ff785c');   // head and tail lights
+ box(-41.5,s*35,29,1.5,1.2,2.5,'#0b7279');                                     // spoiler posts
 }
 const toWorld=(s,v,scale=1)=>add(add(add(s.p,s.f,v[0]*scale),s.l,v[1]*scale),s.u,v[2]*scale);
 // Suspension length per wheel: full rest length in the air, shorter where the tyre meets the floor.

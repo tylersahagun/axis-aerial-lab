@@ -1,5 +1,6 @@
 // Coordinates are right-handed. The columns f, l, u are nose, left, roof.
 // A control is a standard pad sample. Stick y is positive toward the player.
+// LB (air roll left) rolls the roof toward the car's left: counterclockwise seen from behind.
 const Flight=(()=>{
 const {sin,cos,hypot,PI,atan2}=Math, tau=2*PI, hz=120, dt=1/hz, Z=[0,0,1],zero=[0,0,0];
 const add=(a,b,k=1)=>a.map((x,i)=>x+k*b[i]),mul=(a,k)=>a.map(x=>x*k),dot=(a,b)=>a.reduce((v,x,i)=>v+x*b[i],0),
@@ -15,12 +16,12 @@ function initial(mode,roll=1,angle=0){
  const orbit=mode==='orbit',fast=mode==='fast',g=target(0);
  let f=orbit?unit(g.acc):fast?[0,1,0]:unit([0,0.45,1]);
  let l=rot(unit(cross(Z,f)),f,angle),u=cross(f,l);
- let w=orbit?add(mul(f,roll*5),Z,rate):fast?zero:mul(f,roll*5.5);
+ let w=orbit?add(mul(f,-roll*5),Z,rate):fast?zero:mul(f,-roll*5.5);
  return {p:orbit?g.p:[0,0,fast?17.01:H],v:orbit?g.v:fast?[0,380,0]:[0,240,0],f,l,u,w:cap(w,5.5),spin:0,age:fast?-1:-2,jump:0,held:false,prevA:0};
 }
 function step(s,c){
  const {f,l,u,w}=s;
- const tr=36.08*(c.lb-c.b)-4.472*dot(w,f),
+ const tr=36.08*(c.b-c.lb)-4.472*dot(w,f),
  tp=-12.146*c.y-2.798*(1-Math.abs(c.y))*dot(w,l),
  ty=-8.92*c.x-1.886*(1-Math.abs(c.x))*dot(w,u);
  const W=cap(add(w,add(add(mul(f,tr),l,tp),u,ty),dt),5.5),axis=unit(W),theta=len(W)*dt;
