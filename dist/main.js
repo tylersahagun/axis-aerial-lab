@@ -41,6 +41,7 @@ function view(){
  $('met').textContent=mode==='orbit'?'Radius':'Spin';
  $('radius').textContent=mode==='orbit'?Math.round(Math.hypot(...s.p.slice(0,2))):Math.round(s.spin*360/F.tau)+'°';
  $('pos').textContent=Coach.at(c);
+ if($('evidence').open)$('inferred').textContent=Inverse.describe(s,arr[i+1]?.s);
  for(let key in bindings)$('pad'+key).classList.toggle('pressed',c[key]>.1);
  $('ghost').hidden=!alt;
  Paint.field($('field'),arr,i,mode,closeView,alt);
@@ -146,4 +147,5 @@ function tick(now){
  }
  requestAnimationFrame(tick)
 }
+$('evidence').ontoggle=()=>view();
 window.onresize=()=>{rail();view()};demo();requestAnimationFrame(tick);

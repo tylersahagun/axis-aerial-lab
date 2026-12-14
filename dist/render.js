@@ -108,5 +108,5 @@ function dial(el,arr,i,roll,mode){
  c.globalAlpha=1;let {x:a,y:b}=arr[i].c;let p=pos(a,b);
  path([[x,y],p],mint,2);circ(...p,9,mint);circ(...p,4,'#0c2831')
 }
-return {field,dial,prepare}
+return {field,dial,prepare,vehicle}
 })();
