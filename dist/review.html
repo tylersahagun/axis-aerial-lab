@@ -1,8 +1,16 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Axis · Clip review</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="style.css"><style>
-video{display:block;width:100%;max-height:60vh;background:black;min-height:230px}input{max-width:100%;font:inherit}label{display:block;max-width:100%;margin:6px 0}.row{flex-wrap:wrap}section{padding:16px}#log{font:1rem monospace;color:#63f2d0}#offset{width:115px;background:#0a1424;color:white;border:1px solid #415575;border-radius:5px;padding:8px}#scrub{width:100%;accent-color:#63f2d0}.layout{margin-top:16px}.pad{justify-content:start}
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Axis · Clip review</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preload" href="fonts/barlow-condensed-800.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="fonts/barlow-condensed-600.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="style.css"><style>
+video{display:block;width:100%;max-height:60vh;background:black;min-height:230px}input{max-width:100%;font:inherit}label{display:block;max-width:100%;margin:6px 0}.row{flex-wrap:wrap}section{padding:16px}#log{font:600 1.1rem/1.3 var(--display);letter-spacing:.03em;color:var(--ink)}#offset{width:115px;background:var(--paper);color:var(--ink);border:1.5px solid var(--ink);border-radius:2px;padding:8px}#scrub{width:100%;accent-color:var(--ink)}.layout{margin-top:16px}.pad{justify-content:start}
 </style></head><body>
-<header><div class="bar"><div class="brand">AXIS <span>Clip review</span></div><a href="lab.html">Back to lab</a></div></header>
-<main><h2 style="margin-top:24px">Pair a clip with controller inputs</h2>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top"><div class="wrap top-in">
+ <a class="mark" href="index.html#/today" aria-label="Axis, today">AXIS</a>
+ <nav class="nav" aria-label="Main"><a href="index.html#/today" data-nav="today">Today</a><a href="index.html#/path" data-nav="path">Path</a><a href="lab.html" data-nav="lab" aria-current="page">Lab</a></nav>
+ <a class="side" href="index.html#/settings"><span class="gear">Settings</span></a>
+</div></header>
+<div class="labhead"><div class="wrap labhead-in"><h1>Lab</h1>
+ <nav class="labtabs" aria-label="Lab tools"><a href="lab.html">Drills and Freeplay</a><a href="reset.html">Reset comparison</a><a href="review.html" aria-current="page">Clip review</a></nav>
+</div></div>
+<main id="main" tabindex="-1"><h2 style="margin:24px 0 8px">Pair a clip with controller inputs</h2>
 <p>Open a local Free Play recording. For the input overlay, load a matching Dell pad log. Pause at the first isolated jump, then align it with the first A press. Pause at the last isolated jump to check alignment again. Both files stay on this device.</p>
 <div class="row spread"><label>Video <input id="clip" type="file" accept="video/*"></label><label>Pad JSON <input id="logfile" type="file" accept=".json"></label></div>
 <div class="layout"><section class="panel"><video playsinline controls id="video"></video><input type="range" min="0" value="0" max="1" step=".001" id="scrub" aria-label="Video time">

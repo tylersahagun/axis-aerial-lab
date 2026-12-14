@@ -31,8 +31,8 @@ function read(){
  return c
 }
 function rail(){
- let {w,h,path,c}=Paint.prepare($('rail'));c.fillStyle='#21354b';c.fillRect(0,0,w,h);
- c.fillStyle='#60d3bc';arr.forEach(({c:a},j)=>{if(a.rb)c.fillRect(w*j/arr.length,0,w/arr.length+.25,h)})
+ let {w,h,path,c}=Paint.prepare($('rail'));c.fillStyle='#d5d2c7';c.fillRect(0,0,w,h);
+ c.fillStyle='#151515';arr.forEach(({c:a},j)=>{if(a.rb)c.fillRect(w*j/arr.length,0,w/arr.length+.25,h)})
 }
 function view(){
  let i=clamp(Math.floor(frame),0,arr.length-1),{s,c}=arr[i];
