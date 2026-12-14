@@ -35,6 +35,8 @@ const groups=[
  {id:'turning',title:'Turning',intro:'With air roll held the stick no longer works like a plane. The top half of the stick turns you right; the bottom half turns you left.',items:[
   {id:'turn-left',title:'Turn left',keys:[...hold,['Stick','down-right at beat 1, hold, then finish the loop']],check:'turnLeft',demo:'turnLeft',
    text:'Hold down-right until the new direction appears, then lock and clock: finish the loop to go straight on the new line. Late? Catch the clock by looping faster. Lost? Refresh.'},
+  {id:'nose-up-turns',title:'Small turns, nose up',keys:[['LB','hold'],['RB','feather to hover, about two thirds of each beat'],['Stick','centred; down-right at beat 1 for a moment, centre; then up-right at beat 1']],check:'noseUpTurns',demo:'noseUpTurns',opts:{pitch:88,speed:0,x:0,y:-1500,z:700},bars:4,
+   text:'The smallest version of a turn. Point the nose almost straight up and hover. With the stick centred the nose stays put. A short down-right at beat 1 leans you left; centre the stick and you hold the new lean. Up-right at beat 1 brings you back right. Watch the car, not the camera: it stays in one small patch of air.'},
   {id:'turn-right',title:'Turn right',keys:[...hold,['Stick','up-right at beat 1, hold, then finish the loop']],check:'turnRight',demo:'turnRight',
    text:'The same move from up-right. Expect a climbing right turn.'},
   {id:'hold-one',title:'Why one held input does not turn you',keys:[...hold,['Stick','down-right, held']],check:'holdOne',demo:'holdOne',

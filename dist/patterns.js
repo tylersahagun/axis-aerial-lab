@@ -28,6 +28,7 @@ const lockAndClock=(angle,hold)=>s=>{
 };
 // Sweep counterclockwise from `from` through `span` degrees in `over` revolutions, then hold far right.
 const halfReverse=(from,span,over)=>s=>{const r=revs(s);return r<over?base(at(from-span*r/over)):base(at(0))};
+const NOSE_UP={tap:.15,boost:.62,opts:{pitch:88,speed:0,x:0,y:-1500,z:700}};
 const patterns={
  roll:()=>base(),
  tornado:()=>base(at(0)),
@@ -40,6 +41,9 @@ const patterns={
  reverseClock:loop(1,true),
  turnLeft:lockAndClock(45,.35),
  turnRight:lockAndClock(315,.35),
+ // Nose up and hovering: LB held, the stick centred except a short input at beat 1, down-right on the
+ // second revolution and up-right on the fourth. Boost is feathered on each beat so the car hangs in place.
+ noseUpTurns:s=>{const r=revs(s),ph=r%1,m=[null,45,null,315][Math.floor(r)%4];return base({...(m!=null&&ph<NOSE_UP.tap?at(m):{x:0,y:0}),rb:+((ph*4)%1<NOSE_UP.boost)})},
  holdOne:()=>base(at(45)),
  halfSlowA:halfReverse(45,135,1),
  halfFastA:halfReverse(45,135,.25),
@@ -409,6 +413,12 @@ const checks={
  turnLeft:{claim:'First input to turn left: down-right.',run(){
   const a=analyze(patterns.turnLeft);
   return {verdict:grade(a.first[0]<-8,a.first[0]<0),says:`Down-right at beat 1, then lock and clock: the nose turns ${side(a.first[0])} in the first revolution.`}}},
+ noseUpTurns:{claim:'Nose up: down-right at beat 1 leans you left, up-right leans you right.',run(){
+  let s=start(NOSE_UP.opts);const f0=s.f,R=unit(cross(f0,[0,0,1])),U=cross(R,f0),at1=[];
+  for(let i=0;i<hz*8&&at1.length<4;i++){s=step(s,patterns.noseUpTurns(s,i));if(revs(s)>=at1.length+1)at1.push(s.f)}
+  const lean=f=>[deg(Math.atan2(dot(f,R),dot(f,f0))),deg(Math.atan2(dot(f,U),dot(f,f0)))];
+  const [still,left,,right]=at1.map(lean),L=left[0]-still[0],Rt=right[0]-left[0];
+  return {verdict:grade(L<-6&&Rt>6,L<0&&Rt>0),says:`With LB held and the stick centred the nose holds still (${r0(Math.hypot(...still))}° in a revolution). A tap of down-right at beat 1 leans it ${r0(-L)}° left and ${r0(Math.abs(left[1]))}° toward you; up-right then brings it ${r0(Rt)}° back right. Both taps also tip the nose toward you.`}}},
  turnRight:{claim:'First input to turn right: up-right.',run(){
   const a=analyze(patterns.turnRight);
   return {verdict:grade(a.first[0]>8,a.first[0]>0),says:`Up-right at beat 1, then lock and clock: the nose turns ${side(a.first[0])} and ${vert(a.first[1])}. It mostly lifts the nose.`}}},
@@ -542,6 +552,6 @@ function results(){
  if(!cache){cache={};for(const [k,c] of Object.entries(checks))cache[k]={claim:c.claim,source:c.source,...c.run()}}
  return cache
 }
-return {REV,tornadoPath,resetStick,resetRun,bellyWindow,underBall,RS_RESET,rsReplay,worldDemos,dodgeDemos,dribblePilot,dribbleRun,dribbleStats,groundAir,wallAir,airTouch,dodgeRun,halfFlip,kickoff,kickoffs,speedFlipRule,frontFlipRule,fastAerial,flatPush,landAt,wallExit,wallTouch,groundSpeed,circle,screenPhase,at,start,revs,base,patterns,analyze,demo,pilot,course,ringRadius,rings,forward,checks,results}
+return {REV,NOSE_UP,tornadoPath,resetStick,resetRun,bellyWindow,underBall,RS_RESET,rsReplay,worldDemos,dodgeDemos,dribblePilot,dribbleRun,dribbleStats,groundAir,wallAir,airTouch,dodgeRun,halfFlip,kickoff,kickoffs,speedFlipRule,frontFlipRule,fastAerial,flatPush,landAt,wallExit,wallTouch,groundSpeed,circle,screenPhase,at,start,revs,base,patterns,analyze,demo,pilot,course,ringRadius,rings,forward,checks,results}
 })();
 if(typeof module!=='undefined')module.exports=Patterns;

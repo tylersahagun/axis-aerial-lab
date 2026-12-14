@@ -29,7 +29,7 @@ console.log('revolution meter: beat 1, 25, 50, 75 % and one revolution per',P.RE
 
 // Every check runs and grades. The verdicts are the current model's; a change here means the physics moved.
 const expected={tornado:'agree',reverseTornado:'agree',holdOne:'agree',clock:'disagree',clockUpRight:'partly',ovalClock:'finding',
- doubleClock:'agree',turnLeft:'agree',turnRight:'partly',reverseClock:'agree',halfSlowA:'agree',halfFastA:'partly',halfSlowB:'agree',
+ doubleClock:'agree',turnLeft:'agree',turnRight:'partly',noseUpTurns:'agree',reverseClock:'agree',halfSlowA:'agree',halfFastA:'partly',halfSlowB:'agree',
  halfFastB:'agree',upDown:'agree',leftRight:'partly',exercise1:'disagree',speed:'partly',slowDown:'partly',wall:'agree',tap:'finding',rings:'finding',
  wallTouch:'finding',groundSpeed:'finding',circle:'finding',
  frontFlip:'finding',sideFlip:'finding',backFlip:'finding',diagonalFlip:'finding',halfFlip:'finding',speedFlip:'agree',stall:'finding',lbJump:'agree',flipWindow:'finding',
@@ -46,6 +46,10 @@ console.log('checks:',Object.values(res).reduce((n,v)=>(n[v.verdict]=(n[v.verdic
 
 // Turning claims hold in sign: down-right first turns left, up-right first turns right.
 assert(P.analyze(P.patterns.turnLeft).first[0]<0&&P.analyze(P.patterns.turnRight).first[0]>0,'turn directions');
+// Nose up and hovering: the car stays in a small patch of air, and the stick at rest holds the nose.
+{const f=P.demo(P.patterns.noseUpTurns,{...P.NOSE_UP.opts,seconds:4*P.REV}),p=f.map(x=>x.s.p),span=k=>Math.max(...p.map(q=>q[k]))-Math.min(...p.map(q=>q[k]));
+ assert(f.length>4*P.REV*120-2,'nose-up demo stays in the room');assert(span(0)<700&&span(1)<700&&span(2)<400,'nose-up demo hovers: '+[0,1,2].map(span).map(Math.round));
+ console.log('nose up: hovers in',[0,1,2].map(k=>Math.round(span(k))).join(' × '),'uu over 4 revolutions')}
 // Holding one input settles; a reverse clock does not.
 assert(P.analyze(P.patterns.holdOne).driftSize<P.analyze(P.patterns.reverseClock).driftSize,'held input settles');
 // The oval clock drifts less than the round one, and the double clock less than both.

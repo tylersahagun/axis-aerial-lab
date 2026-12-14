@@ -55,7 +55,7 @@ const lessons=[
   drill:{where:free+', flying vertically',do:'Hold boost the whole revolution. If the camera does not swing, you went straight.',rep:'one revolution with the camera steady',target:8}},
  {id:'ex4',phase:'one',no:'4',title:'Lock and clock',
   goal:'Hold one input at beat 1 until the new direction appears, then finish the loop and keep clocking on the new line.',
-  parts:['turn-left','turn-right','air-navigation'],checks:['turn-left','turn-right','hold-one'],
+  parts:['nose-up-turns','turn-left','turn-right','air-navigation'],checks:['nose-up-turns','turn-left','turn-right','hold-one'],
   drill:{where:free+', flying vertically',do:'Down-right at beat 1 turns you left; up-right turns you right. Lock it, clock it, catch the clock or refresh.',rep:'one turn that ends straight on the new line',target:8}},
  {id:'ex5',phase:'one',no:'5',title:'Calibrate',optional:true,
   goal:'A left input between 25% and 50% of the revolution pulls the nose right. Losfeld later said to skip it and go to reverse clocks.',
