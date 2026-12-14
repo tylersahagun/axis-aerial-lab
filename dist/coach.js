@@ -66,6 +66,12 @@ function test(arr,index,mode,roll,angle){
 }
 function notes(mode,i,arr,roll){
  let {s,c}=arr[i];
+ if(mode==='free'){
+  if(s.goal)return ['Goal!','The ball crossed the '+s.goal+' goal line. It goes back to the centre spot after 2 s.'];
+  if(s.ground&&s.u[2]<.5)return ['On the wall','Jump with LB held. Tornado first (stick right), then start the clock when the hood lines up with the ball. Off the right wall you start at 25% of the revolution.'];
+  if(!s.ground)return ['In the air','Hold LB and watch the meter: make new inputs at beat 1. Boost when the nose points where you want to go.'];
+  return ['Freeplay','RT gas, LT brake, stick to steer, RB boost, A jump, X powerslide. Drive up a ramp onto the wall, or at the ball. Floor, walls and ball contact are estimates.']
+ }
  if(mode==='clock')return ['One stick circle per roll',beat(arr,i)+' '+(roll<0?'B uses counterclockwise.':'LB uses clockwise.')+' The target tracks accumulated spin, starting at 3.'];
  if(mode==='tap')return [i<12?'Find the roof first':i<29?'Watch the small right input':'Watch the nose after release','The demo moves the stick right from 0.10 to 0.24 s. Reset at 180° start roll and compare the same pulse. The car’s local right side has moved.'];
  if(mode==='fast'){

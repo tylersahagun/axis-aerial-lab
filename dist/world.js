@@ -1,0 +1,153 @@
+// Ground, wall and ball physics around the flight model, in the arena's collision shape.
+// A world state is a car state (as in model.js) plus ground, ball and touch fields, so every view,
+// recording and test that reads s.p, s.f, s.v keeps working.
+// Sources: RLBot wiki for throttle, braking, coasting, ground boost, turning curvature, ball radius,
+// drag and the car-ball "extra impulse"; RLUtilities' ball bounce model for bounces and spin.
+// Estimates, not yet checked against the game: the sticky force, the fall-off rule, the car's
+// bounce off surfaces, powerslide grip and the rigid part of a car-ball hit.
+const World=(()=>{
+const F=typeof Flight!=='undefined'?Flight:require('./model.js');
+const A=typeof Arena!=='undefined'?Arena:require('./arena.js');
+const C=typeof Car!=='undefined'?Car:require('./car.js');
+const {add,mul,dot,cross,unit,len,rot,cap,idle,hz}=F,dt=1/hz,Z=[0,0,1],G=[0,0,-650];
+const REST=17.01,STICKY=325,MAXCAR=2300;
+const BALL={r:91.25,mass:30,drag:.03,max:6000,spin:6,e:.6,mu:.285,Y:2,A:.0003};
+const CAR={mass:180,e:.1,half:C.hitbox.size.map(x=>x/2),off:C.hitbox.offset};
+const lerp=(table,x)=>{
+ if(x<=table[0][0])return table[0][1];
+ for(let k=1;k<table.length;k++)if(x<=table[k][0]){const [a,p]=table[k-1],[b,q]=table[k];return p+(q-p)*(x-a)/(b-a)}
+ return table.at(-1)[1]
+};
+const THROTTLE=[[0,1600],[1400,160],[1410,0],[2300,0]];
+const CURVE=[[0,.0069],[500,.00398],[1000,.00235],[1500,.001375],[1750,.0011],[2300,.00088]];
+const EXTRA=[[0,.65],[500,.65],[2300,.55],[4600,.3]];
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+// Turn the frame so the roof matches n, keeping the nose as close as it can.
+function align(s,n){
+ let f=add(s.f,n,-dot(s.f,n));
+ if(len(f)<1e-6)f=add(mul(s.u,-Math.sign(dot(s.f,n))||-1),n,-dot(s.u,n)*-1);
+ f=unit(f);return {f,l:cross(n,f),u:n}
+}
+const ballAt=(p=[0,0,BALL.r+1.9],v=[0,0,0],w=[0,0,0])=>({p,v,w});
+function initial({car=[0,-2800,REST],heading=[0,1,0],speed=0,ball=ballAt()}={}){
+ const n=[0,0,1],f=unit(heading),l=cross(n,f);
+ return {p:car,v:mul(f,speed),f,l,u:n,w:[0,0,0],spin:0,age:-1,jump:0,held:false,prevA:0,ground:true,ball,since:99,touches:0,goal:null,goalAt:0,t:0}
+}
+// On a surface: drive, steer, stick, or fall off.
+function drive(s,c){
+ let {n}=A.sdf(s.p),{f,l,u}=align(s,n),v=s.v;
+ if(c.a&&!s.prevA){
+  // Jump along the roof. The flight model adds the held-jump force and the second jump.
+  return {...s,f,l,u,v:add(v,u,292),w:s.w,jump:1,age:0,held:true,prevA:c.a,ground:false}
+ }
+ const vf=dot(v,f),T=c.rb?1:clamp((c.rt||0)-(c.lt||0),-1,1);
+ let acc;
+ if(T&&Math.sign(T)!==Math.sign(vf)&&Math.abs(vf)>25)acc=3500*Math.sign(T);
+ else if(T)acc=T*lerp(THROTTLE,Math.abs(vf));
+ else acc=-Math.sign(vf)*Math.min(525,Math.abs(vf)*hz);
+ if(c.rb)acc+=991.667;
+ v=add(v,f,acc*dt);
+ v=add(v,add(G,n,-dot(G,n)),dt);                    // gravity along the surface
+ const grip=c.X?3:30,lat=dot(v,l);v=add(v,l,-lat*(1-Math.exp(-grip*dt)));
+ const yaw=-(c.x||0)*dot(v,f)*lerp(CURVE,Math.abs(dot(v,f)))*(c.X?1.5:1);
+ f=rot(f,n,yaw*dt);l=cross(n,f);
+ v=cap(v,MAXCAR);
+ let p=add(s.p,v,dt);
+ const next=A.sdf(p),bend=len(add(next.n,n,-1))/Math.max(1e-6,len(v)*dt);
+ const tangential=add(v,next.n,-dot(v,next.n)),support=STICKY+dot(tangential,tangential)*bend;
+ if(dot(G,next.n)>support){
+  // Overhanging and too slow: you come off the surface with a flip still available.
+  return {...s,p,v,f,l,u,w:mul(n,yaw),jump:1,age:0,held:false,prevA:c.a,ground:false}
+ }
+ p=add(p,next.n,REST-next.d);
+ v=add(v,next.n,-dot(v,next.n));
+ const frame=align({f,u},next.n);
+ return {...s,p,v,...frame,w:mul(next.n,yaw),jump:0,age:-1,held:false,prevA:c.a,ground:true}
+}
+// In the air: the flight model, then land on your wheels or bounce off the body.
+function fly(s,c){
+ let a={...s,...F.step(s,c),ground:false};
+ const {d,n}=A.sdf(a.p),toward=dot(a.v,n)<=0;
+ if(d<REST&&toward&&dot(a.u,n)>.65){
+  const frame=align(a,n);
+  return {...a,...frame,p:add(a.p,n,REST-d),v:add(a.v,n,-dot(a.v,n)),w:mul(n,dot(a.w,n)),jump:0,age:-1,held:false,ground:true}
+ }
+ // Body contact: push out the deepest hitbox corner and kill most of the speed into the surface.
+ let deep=null;
+ for(const x of [C.lo[0],C.hi[0]])for(const y of [C.lo[1],C.hi[1]])for(const z of [C.lo[2],C.hi[2]]){
+  const q=add(add(add(a.p,a.f,x),a.l,y),a.u,z),r=A.sdf(q);if(!deep||r.d<deep.d)deep=r
+ }
+ if(deep.d<0){
+  const vn=dot(a.v,deep.n);
+  a={...a,p:add(a.p,deep.n,-deep.d)};
+  if(vn<0)a.v=add(mul(add(a.v,deep.n,-vn),.95),deep.n,-CAR.e*vn);
+  a.w=mul(a.w,.9)
+ }
+ return a
+}
+// Ball: gravity, drag, caps, then bounce off the arena with spin and friction.
+function ballStep(b){
+ let v=cap(mul(add(b.v,G,dt),Math.pow(1-BALL.drag,dt)),BALL.max),w=cap(b.w,BALL.spin),p=add(b.p,v,dt);
+ const {d,n}=A.sdf(p);
+ if(d<BALL.r){
+  p=add(p,n,BALL.r-d);
+  const vn=dot(v,n);
+  if(vn<0){
+   const perp=mul(n,vn),para=add(v,perp,-1),slip=add(para,cross(n,w),BALL.r);
+   const e=Math.abs(vn)<30?0:BALL.e,dPerp=mul(perp,-(1+e));
+   const ratio=len(slip)>1e-6?Math.min(1,BALL.Y*Math.abs(vn)/len(slip)):0,dPara=mul(slip,-ratio*BALL.mu);
+   v=add(add(v,dPerp),dPara);w=cap(add(w,cross(dPara,n),BALL.A*BALL.r),BALL.spin)
+  }
+ }
+ return {p,v,w}
+}
+// Car against ball: closest point on the hitbox, a rigid bounce, and the game's extra push on a new touch.
+function contact(s,b){
+ const hc=add(add(s.p,s.f,CAR.off[0]),s.u,CAR.off[2]),rel=add(b.p,hc,-1),axes=[s.f,s.l,s.u];
+ const q=axes.map((a,k)=>clamp(dot(rel,a),-CAR.half[k],CAR.half[k]));
+ const closest=add(add(add(hc,s.f,q[0]),s.l,q[1]),s.u,q[2]);
+ let off=add(b.p,closest,-1),dist=len(off);
+ if(dist>=BALL.r)return null;
+ let nb;
+ if(dist>1e-6)nb=mul(off,1/dist);
+ else{const k=[0,1,2].sort((i,j)=>(CAR.half[i]-Math.abs(dot(rel,axes[i])))-(CAR.half[j]-Math.abs(dot(rel,axes[j]))))[0];nb=mul(axes[k],Math.sign(dot(rel,axes[k]))||1)}
+ const vc=add(s.v,cross(s.w,add(closest,s.p,-1))),vrel=add(b.v,vc,-1),vn=dot(vrel,nb);
+ let bv=b.v,cv=s.v;
+ if(vn<0){
+  const J=-(1+CAR.e*BALL.e)*vn/(1/BALL.mass+1/CAR.mass);
+  bv=add(bv,nb,J/BALL.mass);cv=add(cv,nb,-J/CAR.mass)
+ }
+ let extra=false;
+ if(s.since>1){
+  let dir=add(b.p,s.p,-1);dir=[dir[0],dir[1],dir[2]*.35];
+  dir=unit(add(dir,s.f,-.35*dot(dir,s.f)));
+  const speed=Math.min(4600,len(add(b.v,s.v,-1)));
+  bv=add(bv,dir,speed*lerp(EXTRA,speed));extra=true
+ }
+ return {ball:{p:add(closest,nb,BALL.r),v:cap(bv,BALL.max),w:b.w},carV:cv,extra}
+}
+function step(s,c){
+ let car=s.ground?drive(s,c):fly(s,c),ball=ballStep(s.ball),since=s.since+1,touches=s.touches;
+ const hit=contact(car,ball);
+ if(hit){ball=hit.ball;car={...car,v:cap(hit.carV,MAXCAR)};if(hit.extra)touches++;since=0}
+ let goal=s.goal,goalAt=s.goalAt;
+ if(!goal&&Math.abs(ball.p[1])>A.BACK+BALL.r&&Math.abs(ball.p[0])<A.GOAL.half&&ball.p[2]<A.GOAL.height){goal=ball.p[1]>0?'orange':'blue';goalAt=s.t}
+ if(goal&&s.t-goalAt>2){ball=ballAt();goal=null}   // put the ball back on the centre spot after a goal
+ return {...car,ball,since,touches,goal,goalAt,t:s.t+dt}
+}
+function run(start,control,ticks){
+ let s=start;const out=[];
+ for(let i=0;i<ticks;i++){const c=control(s,i);out.push({s,c});s=step(s,c)}
+ out.push({s,c:out.at(-1).c});
+ return out
+}
+// Freeplay demo: boost from the blue half straight through the ball and into the orange goal.
+function demo(){
+ return run(initial(),(s,i)=>{
+  const d=add(s.ball.p,s.p,-1),err=Math.atan2(dot(d,s.l),dot(d,s.f));
+  return {...idle(),rt:1,rb:+(i<150),x:clamp(-3*err,-1,1)}
+ },hz*5)
+}
+return {demo,REST,STICKY,BALL,CAR,THROTTLE,CURVE,EXTRA,lerp,initial,ballAt,step,run,drive,fly,ballStep,contact,align}
+})();
+if(typeof module!=='undefined')module.exports=World;

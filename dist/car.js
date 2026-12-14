@@ -3,7 +3,7 @@
 // Local axes are forward, left, up, in uu, from the car's origin (its centre of mass).
 const Car=(()=>{
 const F=typeof Flight!=='undefined'?Flight:require('./model.js');
-const {add,mul,tau}=F,mint='#62f5d3';
+const {add,mul,dot,tau}=F,mint='#62f5d3';
 // Hitbox as the game reports it. RocketSim's Octane config is exactly 2.5 uu longer on
 // every axis (120.507 x 86.6994 x 38.6591), a size it tunes to match the game's inertia.
 const hitbox={size:[118.0074,84.19941,36.15907],offset:[13.87566,0,20.75499]};
@@ -58,12 +58,14 @@ for(const s of [-1,1]){
  box(-41.5,s*35,29,1.5,1.2,2.5,'#0b7279');                                     // spoiler posts
 }
 const toWorld=(s,v,scale=1)=>add(add(add(s.p,s.f,v[0]*scale),s.l,v[1]*scale),s.u,v[2]*scale);
-// Suspension length per wheel: full rest length in the air, shorter where the tyre meets the floor.
+// Suspension length per wheel: full rest length in the air, shorter where the tyre meets a surface.
+// With arena.js loaded that is any floor, ramp, wall or ceiling; without it, the floor only.
+const surface=p=>typeof Arena!=='undefined'?Arena.sdf(p):{d:p[2],n:[0,0,1]};
 function suspension(s){
  return wheels.map(w=>{
-  if(s.u[2]<.3)return w.rest;
-  const top=toWorld(s,[w.x,w.y,w.z])[2];
-  return Math.max(0,Math.min(w.rest,(top-w.radius)/s.u[2]))
+  const top=toWorld(s,[w.x,w.y,w.z]),{d,n}=surface(top),k=dot(s.u,n);
+  if(k<.3)return w.rest;
+  return Math.max(0,Math.min(w.rest,(d-w.radius)/k))
  })
 }
 function centres(s){const d=suspension(s);return wheels.map((w,k)=>[w.x,w.y,w.z-d[k]])}

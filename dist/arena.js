@@ -1,9 +1,10 @@
 // Standard soccar arena at game scale, built from published dimensions, not from the game's mesh.
 // Source: RLBot wiki, useful game values. Walls, corners, ceiling, goals and boost pad positions are
 // exact. The floor-to-wall ramps are drawn as 256 uu quarter circles; the wiki gives "about 256, not
-// circular". Wall-to-ceiling curves are not modelled. Blue goal is at -y, orange at +y.
+// circular". The wall-to-ceiling curves and the vertical corner edges use the same 256 uu radius, an
+// estimate. Blue goal is at -y, orange at +y. sdf() is the collision shape the world model uses.
 const Arena=(()=>{
-const SIDE=4096,BACK=5120,CORNER=8064,CEIL=2048,RAMP=256,S2=Math.SQRT2;
+const SIDE=4096,BACK=5120,CORNER=8064,CEIL=2048,RAMP=256,TOP=CEIL-RAMP,S2=Math.SQRT2;
 const GOAL={half:892.755,height:642.775,depth:880};
 const bigPads=[[-3072,-4096],[3072,-4096],[-3584,0],[3584,0],[-3072,4096],[3072,4096]];
 const smallPads=[[0,-4240],[-1792,-4184],[1792,-4184],[-940,-3308],[940,-3308],[0,-2816],[-3584,-2484],[3584,-2484],[-1788,-2302],[1788,-2302],[-2048,-1036],[2048,-1036],[0,-1024],[-1024,0],[1024,0],[0,1024],[-2048,1036],[2048,1036],[-1788,2302],[1788,2302],[-3584,2484],[3584,2484],[0,2816],[-940,3308],[940,3308],[-1792,4184],[1792,4184],[0,4240]];
@@ -49,20 +50,25 @@ function surfaces(){
   const a=W[e],b=W[(e+1)%8];
   if(isBack(e)){
    const [[p,q],[r,t]]=backPieces(a,b);
-   add([at(p,RAMP),at(q,RAMP),at(q,CEIL),at(p,CEIL)],'wall');
-   add([at(q,GOAL.height),at(r,GOAL.height),at(r,CEIL),at(q,CEIL)],'wall');
-   add([at(r,RAMP),at(t,RAMP),at(t,CEIL),at(r,CEIL)],'wall')
-  }else add([at(a,RAMP),at(b,RAMP),at(b,CEIL),at(a,CEIL)],'wall')
+   add([at(p,RAMP),at(q,RAMP),at(q,TOP),at(p,TOP)],'wall');
+   add([at(q,GOAL.height),at(r,GOAL.height),at(r,TOP),at(q,TOP)],'wall');
+   add([at(r,RAMP),at(t,RAMP),at(t,TOP),at(r,TOP)],'wall')
+  }else add([at(a,RAMP),at(b,RAMP),at(b,TOP),at(a,TOP)],'wall')
  }
- add(W.map(p=>at(p,CEIL)),'ceiling');
+ // Wall-to-ceiling curves: the ramp profile mirrored at the top.
+ for(let j=0;j<steps;j++){
+  const [d0,z0]=profile[j],[d1,z1]=profile[j+1],A=ring(d0),B=ring(d1);
+  for(let e=0;e<8;e++){const n=(e+1)%8;add([at(A[e],CEIL-z0),at(A[n],CEIL-z0),at(B[n],CEIL-z1),at(B[e],CEIL-z1)],'ramp')}
+ }
+ add(ring(RAMP).map(p=>at(p,CEIL)),'ceiling');
  return out
 }
 // Lines for wireframe views and floor markings.
 // kind: room (the arena's own edges), mouth (posts and crossbar), net (goal box behind the goal line).
 function edges(){
  const out=[],W=ring(0),F=ring(RAMP),loop=(pts,z)=>[...pts,pts[0]].map(p=>at(p,z)),add=(pts,kind,team)=>out.push({pts,kind,team});
- for(const pts of [loop(F,0),loop(W,RAMP),loop(W,CEIL)])add(pts,'room');
- for(const p of W)add([at(p,RAMP),at(p,CEIL)],'room');
+ for(const pts of [loop(F,0),loop(W,RAMP),loop(W,TOP),loop(F,CEIL)])add(pts,'room');
+ for(const p of W)add([at(p,RAMP),at(p,TOP)],'room');
  // Faint bands around the walls every 512 uu, for reading height and roll.
  for(const z of [512,1024,1536])add(loop(W,z),'band');
  for(const s of [-1,1]){
@@ -87,9 +93,39 @@ function inside([x,y,z],m=30){
  z=Math.max(m,Math.min(CEIL-m,z));
  const lim=CORNER-m*S2,s=Math.abs(x)+Math.abs(y);
  if(s>lim&&!goal){const e=(s-lim)/2;x-=Math.sign(x)*e;y-=Math.sign(y)*e}
+ for(let k=0;k<2;k++){const {d,n}=sdf([x,y,z]);if(d>=m)break;x+=n[0]*(m-d);y+=n[1]*(m-d);z+=n[2]*(m-d)}
  return [x,y,z]
 }
-const cache=surfaces(),lines=edges(),floorGrid=grid(),ceilingGrid=grid(1024,CEIL,0);
-return {SIDE,BACK,CORNER,CEIL,RAMP,GOAL,bigPads,smallPads,ring,surfaces:()=>cache,edges:()=>lines,grid:()=>floorGrid,ceilingGrid:()=>ceilingGrid,inside}
+// Collision shape: the room is the octagon prism with every inside edge rounded to radius RAMP, joined
+// with the two goal boxes. sdf(p) returns d, the clearance from p to the nearest surface (negative
+// once p is through it), and n, the unit normal pointing back into the room.
+const inner=ring(RAMP),edgeN=inner.map((a,e)=>{const b=inner[(e+1)%8],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);return [dy/L,-dx/L]});
+function sdfRoom(p){
+ const [x,y,z]=p;let depth=Infinity,face=0,cx=x,cy=y,outside=false;
+ for(let e=0;e<8;e++){const a=inner[e],[nx,ny]=edgeN[e],s=(x-a[0])*nx+(y-a[1])*ny;if(s>0)outside=true;if(-s<depth){depth=-s;face=e}}
+ if(outside){
+  let best=Infinity;
+  for(let e=0;e<8;e++){
+   const a=inner[e],b=inner[(e+1)%8],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy)));
+   const qx=a[0]+t*dx,qy=a[1]+t*dy,d=Math.hypot(x-qx,y-qy);if(d<best){best=d;cx=qx;cy=qy}
+  }
+ }
+ const cz=Math.max(RAMP,Math.min(TOP,z));
+ if(!outside&&cz===z){
+  const dz=Math.min(z-RAMP,TOP-z);
+  if(dz<depth)return {d:RAMP+dz,n:[0,0,z-RAMP<TOP-z?1:-1]};
+  return {d:RAMP+depth,n:[-edgeN[face][0],-edgeN[face][1],0]}
+ }
+ const v=[x-cx,y-cy,z-cz],L=Math.hypot(...v);
+ return {d:RAMP-L,n:[-v[0]/L,-v[1]/L,-v[2]/L]}
+}
+function sdfGoal([x,y,z]){
+ const s=Math.sign(y)||1,terms=[[GOAL.half-Math.abs(x),[-Math.sign(x)||1,0,0]],[BACK+GOAL.depth-Math.abs(y),[0,-s,0]],[z,[0,0,1]],[GOAL.height-z,[0,0,-1]]];
+ let best=terms[0];for(const t of terms)if(t[0]<best[0])best=t;
+ return {d:best[0],n:best[1]}
+}
+function sdf(p){const a=sdfRoom(p),b=sdfGoal(p);return b.d>a.d?b:a}
+const cache=surfaces(),lines=edges(),floorGrid=grid(),ceilingGrid=grid(1024,CEIL);
+return {SIDE,BACK,CORNER,CEIL,RAMP,TOP,GOAL,sdf,bigPads,smallPads,ring,surfaces:()=>cache,edges:()=>lines,grid:()=>floorGrid,ceilingGrid:()=>ceilingGrid,inside}
 })();
 if(typeof module!=='undefined')module.exports=Arena;

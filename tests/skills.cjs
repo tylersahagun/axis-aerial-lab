@@ -1,7 +1,7 @@
 // Skills page checks: roll direction, the revolution meter, every Losfeld check and the rings demo.
 const assert=require('assert');
 const F=require('../dist/model.js');
-global.Flight=F;global.Arena=require('../dist/arena.js');
+global.Flight=F;global.Arena=require('../dist/arena.js');global.Car=require('../dist/car.js');
 const Cam=require('../dist/camera.js'),P=require('../dist/patterns.js');
 const {dot,cross,step,idle,tau}=F,close=(a,b,e=1e-9)=>Math.abs(a-b)<e;
 
@@ -30,7 +30,8 @@ console.log('revolution meter: beat 1, 25, 50, 75 % and one revolution per',P.RE
 // Every check runs and grades. The verdicts are the current model's; a change here means the physics moved.
 const expected={tornado:'agree',reverseTornado:'agree',holdOne:'agree',clock:'disagree',clockUpRight:'partly',ovalClock:'finding',
  doubleClock:'agree',turnLeft:'agree',turnRight:'partly',reverseClock:'agree',halfSlowA:'agree',halfFastA:'partly',halfSlowB:'agree',
- halfFastB:'agree',upDown:'agree',leftRight:'partly',exercise1:'disagree',speed:'partly',slowDown:'partly',wall:'agree',tap:'finding',rings:'finding'};
+ halfFastB:'agree',upDown:'agree',leftRight:'partly',exercise1:'disagree',speed:'partly',slowDown:'partly',wall:'agree',tap:'finding',rings:'finding',
+ wallTouch:'finding',groundSpeed:'finding',circle:'finding'};
 const res=P.results();
 assert.deepStrictEqual(Object.keys(res).sort(),Object.keys(expected).sort(),'every check is listed');
 for(const [k,v] of Object.entries(res)){
@@ -61,4 +62,9 @@ for(const [k,p] of Object.entries(P.patterns)){
  assert(d.length>100,k+' demo has frames');
  for(const {s} of d)assert(s.p.every(Number.isFinite)&&s.p[2]>40&&s.p[2]<2048,k+' demo inside the room');
 }
+// World demos: the wall exit leaves the right wall at 25%, the touch connects, everything stays in the room.
+const wall=P.wallExit(1);assert(Math.abs(wall.jump.ph-.25)<.05,'right wall at 25%: '+wall.jump.ph);
+assert(Math.abs(P.wallExit(-1).jump.ph-.75)<.05,'left wall at 75%');
+assert(P.wallTouch().some(f=>f.s.touches>0),'the wall touch connects');
+for(const [k,d] of Object.entries(P.worldDemos)){const f=d();for(const {s} of f)assert(Arena.sdf(s.p).d>0&&Arena.sdf(s.ball.p).d>0,k+' stays in the room')}
 console.log('skills tests passed');

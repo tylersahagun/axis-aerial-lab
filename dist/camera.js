@@ -27,10 +27,10 @@ function nose(arr,i,rate){
  return D[i]
 }
 // Only the trainer's orbit, clock and single-input drills have a ball.
-const ballFor=mode=>['orbit','clock','tap'].includes(mode)?ball:null;
+const ballFor=mode=>['orbit','clock','tap','free'].includes(mode)?ball:null;
 // blend 0 is car cam, 1 is ball cam.
 function pose(arr,i,mode,settings,blend=0){
- const s=clean(settings),{p,v,l}=arr[i].s,target=ballFor(mode);
+ const s=clean(settings),{p,v,l}=arr[i].s,target=arr[i].s.ball?arr[i].s.ball.p:ballFor(mode);
  let D=nose(arr,i,s.swivel);
  if(target&&blend>0){
   const b=unit(add(target,p,-1)),mix=add(mul(D,1-blend),b,blend);

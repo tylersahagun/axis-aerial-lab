@@ -130,9 +130,9 @@ function chase(el,arr,i,mode,alt,cam){
 }
 function field(el,arr,i,mode,close,alt){
  const ctx=prepare(el),{c,w,h,path,circ,label}=ctx,{s,c:input}=arr[i];
- const orb=mode==='orbit',focus=close?s.p:orb?[0,0,350]:[0,mode==='clock'?600:430,400];
- const zoom=close?Math.min(w/710,h/600):Math.min(w/(orb?3600:2650),h/(orb?3150:2530));
- const eye=unit(close?[.12,-1,.22]:orb?[.46,-1,.78]:[.9,-1,.47]),right=unit(cross([0,0,1],eye)),up=cross(eye,right);
+ const orb=mode==='orbit',free=mode==='free',focus=close?s.p:free?[0,0,500]:orb?[0,0,350]:[0,mode==='clock'?600:430,400];
+ const zoom=close?Math.min(w/710,h/600):free?Math.min(w/9600,h/7400):Math.min(w/(orb?3600:2650),h/(orb?3150:2530));
+ const eye=unit(close?[.12,-1,.22]:orb||free?[.46,-1,.78]:[.9,-1,.47]),right=unit(cross([0,0,1],eye)),up=cross(eye,right);
  function project(v){let q=add(v,focus,-1);return [w/2+dot(q,right)*zoom,h*.508-dot(q,up)*zoom,dot(q,eye)]}
  const line=(pts,col,weight=1)=>path(pts.map(project),col,weight);
  drawArena(line,(pts,col)=>path(pts.map(project),col,1,true),false);drawRings(line);
@@ -143,7 +143,7 @@ function field(el,arr,i,mode,close,alt){
   }
   c.setLineDash([5,6]);line(arc(0,0,1200,160).map(p=>[...p,630]),'#91c7dbba',1.6);c.setLineDash([])
  }
- const [bx,by]=project(Cam.ball),br=zoom*Cam.ballRadius;
+ const [bx,by]=project(s.ball?s.ball.p:Cam.ball),br=zoom*Cam.ballRadius;
  if(Cam.ballFor(mode)&&Math.abs(bx-w/2)<w/2+br&&Math.abs(by-h/2)<h/2+br){circ(bx,by+br*.86,br*.8,'#050b164f');sphere(ctx,bx,by,br)}
  if(arr.length>1){
   line(arr.map(x=>x.s.p),'#55eac646',3);

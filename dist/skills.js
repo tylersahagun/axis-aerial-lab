@@ -56,20 +56,22 @@ const groups=[
    text:'Patterns that keep the nose on line carry more speed. Losfeld: more inputs, straighter flight, more speed. Let go of boost when the nose points the wrong way.'},
   {id:'slow-down',title:'Slow down in the air',keys:[['LB','hold'],['Stick','one reverse clock to turn the nose back'],['RB','boost against your travel']],check:'slowDown',demo:'slowDown',opts:{speed:1500,pitch:15,y:-1500,z:700},
    text:'Losfeld’s 180° drill. At high speed it takes longer than one revolution to stop.'},
-  {id:'ground-speed',title:'Speed on the ground',keys:[['RT','gas'],['RB','boost'],['LT','brake, then reverse']],
+  {id:'ground-speed',title:'Speed on the ground',keys:[['RT','gas'],['RB','boost'],['LT','brake, then reverse']],check:'groundSpeed',demo:'groundSpeed',
    text:'Gas alone tops out at 1410 uu/s; boost takes you to 2300, and you are supersonic from 2200. Let go of RT to coast, which slows you about 525 uu/s each second. LT brakes much harder, about 3500 uu/s each second, then reverses. Source: RLBot wiki.'},
  ]},
  {id:'navigation',title:'Navigation and rings',intro:'Pick a direction at beat 1, give the first input, lock it, clock it, then catch the clock or refresh. Repeat every revolution.',items:[
-  {id:'ground-turning',title:'Turning on the ground',keys:[['Stick','left or right'],['X','powerslide for a sharp turn']],
-   text:'Your turn radius grows with speed: about 145 uu standing, 250 at 500 uu/s, 425 at 1000 and 1135 at full speed. Slow down to turn tight, or powerslide. Source: RLBot wiki.'},
+  {id:'ground-turning',title:'Turning on the ground',keys:[['Stick','left or right'],['X','powerslide for a sharp turn']],check:'circle',demo:'circle',
+   text:'Your turn radius grows with speed: about 145 uu standing, 250 at 500 uu/s, 425 at 1000 and 1135 at full speed. Slow down to turn tight, or powerslide. Source: RLBot wiki; the demo holds full lock at 1000 uu/s.'},
   {id:'air-navigation',title:'Getting around in the air',keys:[...hold,['Stick','first input at beat 1, then lock and clock']],
    text:'Down-right starts a left turn, up-right a right turn. Lock and clock on the new line and boost when the nose points at the target. Fly vertically while you learn: if you lose control you go up, not into the floor.'},
   {id:'rings',title:'A rings course',keys:[['LB','hold'],['RB','pulse'],['Stick','steer']],check:'rings',demo:'rings',
    text:'An autopilot flies five rings with air roll held, so you can watch where the stick and boost go. Losfeld’s plan for rings maps: start on an easy map (Lethamyr’s Neon Heights), slow and vertical, using only up/down taps. Add clocks on the straight last rings, then do a level with only lock and clock, then add half reverse clocks, then push for speed.'},
  ]},
- {id:'walls',title:'Walls and the ball',intro:'The model has no walls, floor or ball touches yet. These cards are the inputs plus the timing the model can work out.',items:[
-  {id:'wall-exit',title:'Getting off the wall',keys:[['A','jump off the wall'],['LB','hold'],['Stick','far right first; start the clock when the hood lines up with the ball']],check:'wall',demo:'tornado',opts:{phase:.25,pitch:72,x:3800,y:0,z:250,speed:800},
-   text:'The setup decides the aerial. At midfield the ball should go into the wall at about 45°; hit it from below. Tap left or right before you jump so the nose already points at the ball and goal, and tap the brakes for well under half a second so the ball gets ahead of you. The demo leaves the right wall, the hard one: watch the meter count from 25% to beat 1.'},
+ {id:'walls',title:'Walls and the ball',intro:'These run in the world model: floor, ramps, walls and ball contact on top of the flight model. The surface grip and the car-ball push are estimates.',items:[
+  {id:'wall-exit',title:'Getting off the wall',keys:[['A','jump off the wall'],['LB','hold'],['Stick','far right first; start the clock when the hood lines up with the ball']],check:'wall',demo:'wallExit',
+   text:'The setup decides the aerial. At midfield the ball should go into the wall at about 45°; hit it from below. Tap left or right before you jump so the nose already points at the ball and goal, and tap the brakes for well under half a second so the ball gets ahead of you. The demo drives up the right wall, the hard one, jumps, holds the tornado until beat 1, then clocks.'},
+  {id:'wall-touch',title:'Hit the ball off the wall',keys:[['RT','follow the ball up the wall'],['A','jump as the ball comes off'],['LB','hold'],['Stick','point the nose at the ball']],check:'wallTouch',demo:'wallTouch',
+   text:'Let the ball reach the wall first and follow it up. Jump when it starts to come off, so you meet it from below. Hit it from below, never from the front.'},
   {id:'air-dribble',title:'Air dribble',keys:[...hold,['Stick','clocks and feedback loops; fast up/down when you get too fast under the ball']],
    text:'Losfeld will not teach the dribble itself; it comes from car control. Get the setup right, fly with feedback loops, and keep the ball on your nose with fast up/down.'},
   {id:'flip-reset',title:'Flip reset',keys:[['LB','hold'],['Stick','last revolution before the touch: far left, then down']],link:['reset.html','Compare two simulated resets'],
@@ -98,6 +100,7 @@ function select(id,scroll){
  const x=byId[id];if(!x||!x.demo)return;
  current=x;
  if(x.demo==='rings'){const r=P.rings();frames=r.frames;ringData=true}
+ else if(P.worldDemos[x.demo]){frames=P.worldDemos[x.demo]();ringData=null}
  else{frames=P.demo(P.patterns[x.demo],x.opts||{});ringData=null}
  idx=0;clock=0;hold2=0;playing=true;
  document.querySelectorAll('.card.on').forEach(c=>c.classList.remove('on'));$(id).classList.add('on');
