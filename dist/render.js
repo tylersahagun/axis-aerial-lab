@@ -43,6 +43,76 @@ function vehicle(ctx,s,project,scale,boost){
  const faces=mesh.map(([v,col])=>{const points=v.map(pt);return [points,col,points.reduce((t,p)=>t+p[2],0)/points.length]});
  for(let [pts,col] of faces.sort((a,b)=>a[2]-b[2])){path(pts,col,1,true);path([...pts,pts[0]],'#08142370',.55)}
 }
+function sphere({c,path,circ},bx,by,br){
+ let grad=c.createRadialGradient(bx-br*.38,by-br*.55,1,bx,by,br);
+ grad.addColorStop(0,'white');grad.addColorStop(.55,'#cedfed');grad.addColorStop(1,'#547185');
+ circ(bx,by,br,grad);
+ c.save();c.beginPath();c.arc(bx,by,br,0,tau);c.clip();
+ for(let j=0;j<6;j++){let a=j*tau/5;path(arc(bx+(j===5?0:br*.97*Math.cos(a)),by+(j===5?0:br*.97*Math.sin(a)),br*.4,5),'#314659',1,true)}c.restore()
+}
+// Perspective view from behind the car, at game scale. cam comes from Cam.pose.
+function chase(el,arr,i,mode,alt,cam){
+ const ctx=prepare(el),{c,w,h,path,circ}=ctx,{s,c:input}=arr[i];
+ const near=8,focal=(w/2)/Math.tan(cam.fov*Math.PI/360);
+ const toCam=v=>{const q=add(v,cam.pos,-1);return [dot(q,cam.r),dot(q,cam.u),dot(q,cam.f)]};
+ const screen=([x,y,z])=>[w/2+x/z*focal,h/2-y/z*focal,-z];
+ const project=v=>{const q=toCam(v);return screen([q[0],q[1],Math.max(near,q[2])])};
+ const cut=(a,b)=>{const t=(near-a[2])/(b[2]-a[2]);return a.map((x,k)=>x+(b[k]-x)*t)};
+ // Polylines and polygons are clipped at the near plane before projection.
+ function line(pts,col,weight=1){
+  let run=[],prev=null;
+  const flush=()=>{if(run.length>1)path(run,col,weight);run=[]};
+  for(const v of pts){
+   const q=toCam(v),front=q[2]>=near;
+   if(prev&&(prev[2]>=near)!==front){run.push(screen(cut(prev,q)));if(!front)flush()}
+   if(front)run.push(screen(q));
+   prev=q
+  }
+  flush()
+ }
+ function poly(pts,col){
+  const q=pts.map(toCam),out=[];
+  q.forEach((a,k)=>{const b=q[(k+1)%q.length];if(a[2]>=near)out.push(a);if((a[2]>=near)!==(b[2]>=near))out.push(cut(a,b))});
+  if(out.length>2)path(out.map(screen),col,1,true)
+ }
+ const far=60000,sky=c.createLinearGradient(0,0,0,h);
+ sky.addColorStop(0,'#24425c');sky.addColorStop(1,'#122436');c.fillStyle=sky;c.fillRect(0,0,w,h);
+ poly([[-far,-far,0],[far,-far,0],[far,far,0],[-far,far,0]],'#09131e');
+ for(let a=-5500;a<=5500;a+=250){
+  const color=a%1000?'#37556e47':'#3d657c75';
+  line([[a,-5500,0],[a,5500,0]],color);line([[-5500,a,0],[5500,a,0]],color)
+ }
+ for(let r of [530,555,1200,2200])line(arc(0,0,r,160).map(p=>[...p,0]),'#63809c55',1.5);
+ line([[-5000,0,0],[5000,0,0]],'#88b0cd70',2);
+ if(mode==='orbit'){
+  for(let n=0;n<12;n++){let p=target(n*10/12).p;line([[p[0],p[1],0],p],'#5eb5c439')}
+  c.setLineDash([5,6]);line(arc(0,0,1200,160).map(p=>[...p,630]),'#91c7dbba',1.6);c.setLineDash([])
+ }
+ if(arr.length>1){
+  line(arr.map(x=>x.s.p),'#55eac646',3);
+  c.shadowColor=mint;c.shadowBlur=8;line(arr.slice(Math.max(0,i-260),i+1).map(x=>x.s.p),mint,3);c.shadowBlur=0
+ }
+ if(alt)line(alt.map(x=>x.s.p),purple,3);
+ const ground=[s.p[0],s.p[1],0];
+ c.setLineDash([3,5]);line([s.p,ground],'#a1dcd99e',1.25);c.setLineDash([]);
+ line(arc(...ground.slice(0,2),68).map(p=>[...p,0]),'#75ddc6',1.5);
+ function arrow(dir,col,length){
+  const tip=add(s.p,unit(dir),length),q=toCam(tip);
+  line([s.p,tip],col,2.6);
+  if(q[2]<near)return;
+  const [x,y]=project(s.p),[a,b]=screen(q),ang=Math.atan2(b-y,a-x);
+  if(Math.hypot(a-x,b-y)<12)return;
+  path([[a,b],[a-11*Math.cos(ang+.46),b-11*Math.sin(ang+.46)],[a-11*Math.cos(ang-.46),b-11*Math.sin(ang-.46)]],col,1,true)
+ }
+ // The ball and car are drawn far to near.
+ const items=[[toCam(s.p)[2],()=>{arrow(s.f,mint,240);arrow(s.v,gold,210);vehicle(ctx,s,project,1,input.rb)}]];
+ if(cam.ball){
+  const q=toCam(cam.ball);
+  poly(arc(cam.ball[0],cam.ball[1],80,24).map(p=>[...p,0]),'#050b164f');
+  if(q[2]>near+93)items.push([q[2],()=>{const [bx,by]=screen(q);sphere(ctx,bx,by,93*focal/q[2])}])
+ }
+ for(const [,draw] of items.sort((a,b)=>b[0]-a[0]))draw()
+}
 function field(el,arr,i,mode,close,alt){
  const ctx=prepare(el),{c,w,h,path,circ,label}=ctx,{s,c:input}=arr[i];
  const orb=mode==='orbit',focus=close?s.p:orb?[0,0,350]:[0,mode==='clock'?600:430,400];
@@ -64,13 +134,7 @@ function field(el,arr,i,mode,close,alt){
   c.setLineDash([5,6]);line(arc(0,0,1200,160).map(p=>[...p,630]),'#91c7dbba',1.6);c.setLineDash([])
  }
  const [bx,by]=project([0,0,92]),br=zoom*93;
- if(Math.abs(bx-w/2)<w/2+br&&Math.abs(by-h/2)<h/2+br){
-  let grad=c.createRadialGradient(bx-br*.38,by-br*.55,1,bx,by,br);
-  grad.addColorStop(0,'white');grad.addColorStop(.55,'#cedfed');grad.addColorStop(1,'#547185');
-  circ(bx,by+br*.86,br*.8,'#050b164f');circ(bx,by,br,grad);
-  c.save();c.beginPath();c.arc(bx,by,br,0,tau);c.clip();
-  for(let j=0;j<6;j++){let a=j*tau/5;path(arc(bx+(j===5?0:br*.97*Math.cos(a)),by+(j===5?0:br*.97*Math.sin(a)),br*.4,5),'#314659',1,true)}c.restore()
- }
+ if(Math.abs(bx-w/2)<w/2+br&&Math.abs(by-h/2)<h/2+br){circ(bx,by+br*.86,br*.8,'#050b164f');sphere(ctx,bx,by,br)}
  if(arr.length>1){
   line(arr.map(x=>x.s.p),'#55eac646',3);
   c.shadowColor=mint;c.shadowBlur=8;line(arr.slice(Math.max(0,i-260),i+1).map(x=>x.s.p),mint,3);c.shadowBlur=0
@@ -108,5 +172,5 @@ function dial(el,arr,i,roll,mode){
  c.globalAlpha=1;let {x:a,y:b}=arr[i].c;let p=pos(a,b);
  path([[x,y],p],mint,2);circ(...p,9,mint);circ(...p,4,'#0c2831')
 }
-return {field,dial,prepare,vehicle}
+return {field,chase,dial,prepare,vehicle}
 })();
