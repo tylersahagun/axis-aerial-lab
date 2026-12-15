@@ -1,6 +1,6 @@
 const Paint=(()=>{
 const {mul,add,cross,unit,dot,len,tau,rot,target}=Flight;
-const mint='#62f5d3',gold='#ffc364',purple='#c8a5ff',white='#f4fbff';
+const mint='#63f2d0',gold='#ffc367',purple='#c2a2ff',white='#f4fbff';
 const arc=(x,y,r,n=80)=>Array.from({length:n+1},(_,i)=>[x+r*Math.cos(i*tau/n),y+r*Math.sin(i*tau/n)]);
 function prepare(el){
  let {width:w,height:h}=el.getBoundingClientRect(),scale=Math.min(2,devicePixelRatio||1);
@@ -18,7 +18,7 @@ function prepare(el){
 const opts={hitbox:false,meter:true,rings:[]};
 // Rings for the Skills page: {p, a, b, r, state}, with a and b spanning the ring's face.
 function drawRings(line){
- for(const g of opts.rings)line(Array.from({length:49},(_,k)=>{const t=k*tau/48;return add(add(g.p,g.a,g.r*Math.cos(t)),g.b,g.r*Math.sin(t))}),g.state==='done'?'#62f5d3a0':g.state==='next'?gold:'#ffc36488',g.state==='next'?4:2.5)
+ for(const g of opts.rings)line(Array.from({length:49},(_,k)=>{const t=k*tau/48;return add(add(g.p,g.a,g.r*Math.cos(t)),g.b,g.r*Math.sin(t))}),g.state==='done'?'#63f2d0a0':g.state==='next'?gold:'#ffc36788',g.state==='next'?4:2.5)
 }
 function vehicle(ctx,s,project,scale,boost){
  const {path,c}=ctx,pt=v=>project(Car.toWorld(s,v,scale));
@@ -45,7 +45,7 @@ function drawArena(line,poly,solid){
  for(const g of Arena.grid())line(g.pts,g.major?'#5288abb0':'#3d658270',g.major?1.3:1);
  const x=Arena.SIDE-Arena.RAMP;line([[-x,0,0],[x,0,0]],'#88b0cd80',2);
  for(const [px,py] of Arena.bigPads){poly(arc(px,py,110,20).map(p=>[...p,1]),'#ffb3474d');line(arc(px,py,110,20).map(p=>[...p,1]),gold,1.6)}
- for(const [px,py] of Arena.smallPads)poly(arc(px,py,55,14).map(p=>[...p,1]),'#ffc36459');
+ for(const [px,py] of Arena.smallPads)poly(arc(px,py,55,14).map(p=>[...p,1]),'#ffc36759');
  for(const e of Arena.edges()){
   if(e.kind==='room')line(e.pts,'#8cc3e6d0',1.6);
   else if(e.kind==='band'){if(solid)line(e.pts,'#5288ab70',1)}

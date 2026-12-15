@@ -3,7 +3,7 @@
 // Local axes are forward, left, up, in uu, from the car's origin (its centre of mass).
 const Car=(()=>{
 const F=typeof Flight!=='undefined'?Flight:require('./model.js');
-const {add,mul,dot,tau}=F,mint='#62f5d3';
+const {add,mul,dot,tau}=F,mint='#63f2d0';
 // Hitbox as the game reports it. RocketSim's Octane config is exactly 2.5 uu longer on
 // every axis (120.507 x 86.6994 x 38.6591), a size it tunes to match the game's inertia.
 const hitbox={size:[118.0074,84.19941,36.15907],offset:[13.87566,0,20.75499]};

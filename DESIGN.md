@@ -294,7 +294,7 @@ The flight demo. Plate navy, 1px ink border, square, canvas at 16:10 (16:9 in se
 Lesson tabs and Lab tabs are control caps in second ink with a 4px transparent underline; hover turns ink, selected gets the 4px ink underline. The pager closes a lesson on a 2px ink rule: previous, All steps, next in 800 caps, underline on hover.
 
 ### Inputs
-Selects and fields take the button frame: 1.5px ink border, 2px corner, page-white fill, a drawn ink chevron in the Lab. Radios and ranges use `accent-color` ink. File pickers use a square control-caps button that inverts on hover.
+Selects and fields take the button frame: 1.5px ink border, 2px corner, page-white fill, a drawn ink chevron in the Lab. Radios and ranges use `accent-color` ink. File pickers use a control-caps button with the same 2px corner that inverts on hover.
 
 ### States
 - **Focus:** 3px ink outline, 2px offset, on everything, including the hidden stage radios through their labels.
