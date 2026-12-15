@@ -7,7 +7,9 @@ import RocketSim as rs
 
 
 def simulate(offset=0, dodge=True):
-    arena = rs.Arena(rs.GameMode.THE_VOID)
+    config = rs.ArenaConfig()
+    config.no_ball_rot = False
+    arena = rs.Arena(rs.GameMode.THE_VOID, config=config)
     assert abs(arena.tick_rate - 120) < .001
     car = arena.add_car(rs.Team.BLUE)
     s = rs.CarState()
@@ -28,7 +30,7 @@ def simulate(offset=0, dodge=True):
         s, b = car.get_state(), arena.ball.get_state()
         press = dodge and 72 <= tick < 78
         frames.append(dict(p=s.pos.as_tuple(), axes=[tuple(axis) for axis in s.rot_mat.as_tuple()],
-                           ball=b.pos.as_tuple(), vel=b.vel.as_tuple(),
+                           ball=b.pos.as_tuple(), ballAxes=[tuple(axis) for axis in b.rot_mat.as_tuple()], spin=b.ang_vel.as_tuple(), vel=b.vel.as_tuple(),
                            wheels=sum(s.wheels_with_contact), reset=s.has_flip_reset(),
                            flip=s.has_flipped, press=press))
         car.set_controls(rs.CarControls(jump=press, pitch=-1 if press else 0))

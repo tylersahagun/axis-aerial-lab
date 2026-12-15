@@ -44,6 +44,8 @@ function view(){
  $('met').textContent=mode==='fast'?'Pitch':mode==='orbit'?'Radius':mode==='free'?'Touches':'Spin';
  $('radius').textContent=mode==='fast'?Math.round(Math.atan2(s.f[2],Math.hypot(s.f[0],s.f[1]))*360/F.tau)+'°':mode==='orbit'?Math.round(Math.hypot(...s.p.slice(0,2))):mode==='free'?s.touches:Math.round(Math.abs(s.spin)*360/F.tau)+'°';
  $('pos').textContent=Coach.at(c);
+ $('ballstats').hidden=!s.ball;
+ if(s.ball)$('ballmotion').textContent=Math.round(F.len(s.ball.v))+' uu/s   ·   '+F.len(s.ball.w).toFixed(2)+' rad/s   ·   '+Math.round(s.ball.p[2])+' uu high';
  $('flipbox').hidden=!(mode==='free'||mode==='fast');$('flipst').textContent=F.flipText(s);
  if($('evidence').open)$('inferred').textContent=Inverse.describe(s,arr[i+1]?.s);
  for(let key in bindings)$('pad'+key).classList.toggle('pressed',c[key]>.1);

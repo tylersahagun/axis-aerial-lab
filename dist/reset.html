@@ -2,6 +2,7 @@
 <style>
 .row{flex-wrap:wrap}h1.q{font:800 clamp(1.8rem,3vw,2.5rem)/1 var(--display);text-transform:uppercase;margin:24px 0 8px}main>p{color:var(--ink-2);margin:6px 0 15px;max-width:72ch}.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}.case{min-width:0}.case canvas{width:100%;height:clamp(225px,32vh,385px);background:radial-gradient(#183244,#0a1420)}.case .row,.controls{padding:12px 16px}.case strong{font-size:.93rem}.case output{font:600 1.05rem/1.2 var(--display);letter-spacing:.03em}.case b{color:var(--ink)}#scrub{accent-color:var(--ink);width:100%;margin:12px 0}.pitch{display:flex;gap:10px;align-items:center}.pitch canvas{width:84px;height:84px}.pitch span{font-size:.9rem}.pitch em{border:1.5px solid var(--ink);padding:4px 10px 3px;font:800 1rem/1 var(--display);font-style:normal}.on em{background:var(--ink);color:var(--paper)}.on span{color:var(--ink);font-weight:600}.controls .row{gap:7px}#marks button{font-size:.86rem;padding:8px 10px}#marks{justify-content:center}#cue{margin-top:8px}.coach{display:block}#words{max-width:none}.fine a{margin-left:6px}
 @media(max-width:680px){.pair{gap:6px}.case .row{padding:9px;display:block}.case output,.case strong{display:block;font-size:.81rem}.case canvas{height:196px}.case h2{font-size:.94rem}.pitch{display:grid;grid-template-columns:1fr 1fr;gap:3px;text-align:center}.pitch canvas{width:68px;height:68px;margin:auto}.pitch em{justify-self:center}.pitch span{grid-column:1/-1;font-size:.82rem}.controls{padding:10px}.controls button,.controls select{font-size:.8rem}.controls button{padding:9px}}
+.case strong.mint,.case strong.gold{background:#101f32;padding:4px 8px;border-radius:2px}
 </style></head>
 <body><a class="skip" href="#main">Skip to the content</a>
 <header class="top"><div class="wrap top-in">
@@ -10,7 +11,7 @@
  <a class="side" href="index.html#/settings"><span class="gear">Settings</span></a>
 </div></header>
 <div class="labhead"><div class="wrap labhead-in"><h1>Lab</h1>
- <nav class="labtabs" aria-label="Lab tools"><a href="lab.html">Drills and Freeplay</a><a href="reset.html" aria-current="page">Reset comparison</a><a href="review.html">Clip review</a></nav>
+ <nav class="labtabs" aria-label="Lab tools"><a href="lab.html">Drills and Freeplay</a><a href="ball.html">Ball spin</a><a href="reset.html" aria-current="page">Reset comparison</a><a href="review.html">Clip review</a></nav>
 </div></div>
 <main id="main" tabindex="-1"><h1 class="q">What makes the reset work?</h1><p>Compare two RocketSim runs at the same instant. Both cars start upside down with their dodge spent.</p>
 <div class="row spread"><select id="variant" aria-label="Comparison"><option value="wide">Move ball 60 units sideways</option><option value="coast">Skip the dodge</option></select><select id="camera" aria-label="View"><option value="angle">Angled view</option><option value="rear" selected>Rear view</option><option value="side">Side view</option></select></div>
@@ -20,5 +21,5 @@
 <div id="marks" class="row"></div></section>
 <section class="panel coach"><h2 id="cue"></h2><p id="words"></p></section>
 <p class="fine">Precomputed in RocketSim 2.2.1 at 120 Hz. Wheel counts and reset flags come from the simulator. The drawn car approximates the hitbox. This starts at the final approach and omits wall setup and arena geometry. Times describe this example only. <a href="https://github.com/tylersahagun/axis-aerial-lab/blob/main/tools/reset_cases.py">Reproduce the cases</a></p></main>
-<script src="model.js"></script><script src="arena.js"></script><script src="camera.js"></script><script src="car.js"></script><script src="render.js"></script><script src="cases.js"></script>
+<script src="model.js"></script><script src="arena.js"></script><script src="camera.js"></script><script src="car.js"></script><script src="surface.js"></script><script src="render.js"></script><script src="cases.js"></script>
 <script src="reset.js"></script></body></html>
