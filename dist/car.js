@@ -52,10 +52,25 @@ for(let k=0;k<rings.length-1;k++){
  quad(7,0,under)                                         // underside
 }
 mesh.push([rings[0].slice().reverse(),dark],[rings.at(-1),dark]);   // nose and tail faces
-box(-41.5,0,32,3,37,1.6,'#0b7279','#6cffe5');                        // spoiler
+// Split deck wing, tailpipe collars, hood stripes and a recessed front intake.
+box(-41,0,35,3.7,38,1.4,'#105761',mint);
+box(72.65,0,10,.15,16,2.8,'#080f19');
 for(const s of [-1,1]){
- box(72.6,s*25,10.5,.2,6,2,'#f4fbff');box(-44.9,s*27,18,.1,7,2.4,'#ff785c');   // head and tail lights
- box(-41.5,s*35,29,1.5,1.2,2.5,'#0b7279');                                     // spoiler posts
+ box(72.6,s*25,10.5,.2,6,2,'#f4fbff');
+ box(-44.93,s*28,19,.15,7,2.4,'#ffb34d');
+ box(-45.09,s*28,19,.02,5,.7,'#fff6d1');
+ box(-41,s*26,31,1.6,1.4,3,'#0b7279');
+ box(-41,s*38,35,4,1,3,'#145b69',top);
+ const disk=(x,r,color)=>mesh.push([arc(13*s,13.5,r,16).map(([y,z])=>[x,y,z]),color]);
+ disk(-44.87,7.3,'#92b1cc');disk(-44.97,5.5,'#091321');disk(-45.04,3.6,'#385266');disk(-45.1,2.1,mint);
+ for(const [a,b] of [[1,2],[3,4]]){
+  const edge=j=>[sections[j][0],sections[j][4][1]+.13];
+  const strip=(j,y)=>[edge(j)[0],y*s,edge(j)[1]];
+  mesh.push([[strip(a,4),strip(a,10),strip(b,10),strip(b,4)],'#126977'])
+ }
+ box(3,s*41.5,13,18,.45,2,'#113d4c');
+ box(3,s*41.5,8,20,.5,1,mint);
+ box(6,s*18,4,32,3,1.2,'#415269');
 }
 const toWorld=(s,v,scale=1)=>add(add(add(s.p,s.f,v[0]*scale),s.l,v[1]*scale),s.u,v[2]*scale);
 // Suspension length per wheel: full rest length in the air, shorter where the tyre meets a surface.
@@ -78,6 +93,12 @@ function wheelFaces(s){
  const out=[];
  centres(s).forEach(([x,y,z],k)=>{
   const w=wheels[k],inner=Math.abs(y)-w.width/2,outer=Math.abs(y)+w.width/2;
+  // Arms follow the wheel hub as the suspension compresses.
+  for(const dir of [-1,1]){
+   const base=x+dir*8,lat=w.side*inner;
+   out.push([[[base-2,lat,7],[base+2,lat,7],[x+2,y,z],[x-2,y,z]],'#6990a4'],
+    [[[base,lat-2,7],[base,lat+2,7],[x,y+2,z],[x,y-2,z]],'#344b65'])
+  }
   const ring=(lat,r)=>arc(x,z,r,14).map(([i,j])=>[i,lat*w.side,j]),a=ring(inner,w.radius),b=ring(outer,w.radius);
   for(let j=0;j<14;j++)out.push([[a[j],b[j],b[j+1],a[j+1]],j%2?'#101620':'#182132']);
   out.push([a,'#09131d'],[b,'#09131d'],[ring(outer+.5,w.radius*.64),'#a3c1cf'],[ring(outer+1,w.radius*.43),'#24334c'],[ring(outer+1.5,w.radius*.21),mint])

@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id),F=Flight;
 const bindings={lb:'Roll left',rb:'Boost',lt:'Reverse',rt:'Gas',X:'Slide',Y:'Toggle',a:'Jump',b:'Roll right'};
+let look=[0,0];
 let chaseView=true,ballCam=false,camBlend=0,prevY=false,camSet=Cam.load();
 let mode='orbit',roll=1,angle=0,setup='centre',arr,frame=0,playing=false,closeView=false,recording=false,source,alt=null,notice=null,historyList=[],held={},stick=null,keys={},pad,last=0,begin,startState,liveTime=0;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=x=>x.toFixed(2),down=k=>+!!keys[k];
@@ -36,17 +37,18 @@ function rail(){
 }
 function view(){
  let i=clamp(Math.floor(frame),0,arr.length-1),{s,c}=arr[i];
- $('time').value=i;$('stamp').textContent=num(i/120)+' / '+num(arr.length/120)+' s';
+ $('time').value=i;$('stamp').textContent=num(i/120)+' / '+num((arr.length-1)/120)+' s';
  $('play').textContent=playing?'Pause':'Play';$('badge').textContent=source;
  $('height').textContent=Math.round(s.p[2]);$('speed').textContent=Math.round(F.len(s.v));
- $('met').textContent=mode==='orbit'?'Radius':mode==='free'?'Touches':'Spin';
- $('radius').textContent=mode==='orbit'?Math.round(Math.hypot(...s.p.slice(0,2))):mode==='free'?s.touches:Math.round(Math.abs(s.spin)*360/F.tau)+'°';
+ $('closeup').textContent=mode==='fast'?'Side':'Car';
+ $('met').textContent=mode==='fast'?'Pitch':mode==='orbit'?'Radius':mode==='free'?'Touches':'Spin';
+ $('radius').textContent=mode==='fast'?Math.round(Math.atan2(s.f[2],Math.hypot(s.f[0],s.f[1]))*360/F.tau)+'°':mode==='orbit'?Math.round(Math.hypot(...s.p.slice(0,2))):mode==='free'?s.touches:Math.round(Math.abs(s.spin)*360/F.tau)+'°';
  $('pos').textContent=Coach.at(c);
  $('flipbox').hidden=!(mode==='free'||mode==='fast');$('flipst').textContent=F.flipText(s);
  if($('evidence').open)$('inferred').textContent=Inverse.describe(s,arr[i+1]?.s);
  for(let key in bindings)$('pad'+key).classList.toggle('pressed',c[key]>.1);
  $('ghost').hidden=!alt;
- if(chaseView)Paint.chase($('field'),arr,i,mode,alt,Cam.pose(arr,i,mode,camSet,camBlend));
+ if(chaseView)Paint.chase($('field'),arr,i,mode,alt,Cam.pose(arr,i,mode,camSet,camBlend,look));
  else Paint.field($('field'),arr,i,mode,closeView,alt);
  Paint.dial($('stick'),arr,i,roll,mode);
  const [title,detail]=notice||Coach.notes(mode,i,arr,roll);
@@ -158,10 +160,12 @@ $('practice').onclick=()=>{
  startState=sim().initial();arr=[{s:startState,c:read()}];ui()
 };
 function tick(now){
- const dt=Math.min(75,now-last);last=now;
+ const dt=last&&!document.hidden?Math.max(0,now-last):0;last=now;
  try{pad=Array.from(navigator.getGamepads?.()||[]).find(x=>x&&x.mapping==='standard')}catch{pad=null}
  const connection=pad?'Pad connected':'Touch / keys';if($('connection').textContent!==connection)$('connection').textContent=connection;
  const y=read().Y>.5;if(y&&!prevY)toggleCam();prevY=y;
+ const nextLook=Cam.swivel(look,pad?.axes,dt/1000,camSet.swivel);
+ const looking=nextLook.some((v,k)=>v!==look[k]);look=nextLook;
  const goal=ballCam&&Cam.ballFor(mode)?1:0,moving=camBlend!==goal;
  const step=dt/1000/Math.max(Cam.blendTime(camSet.transition),1e-3);
  if(moving)camBlend=goal>camBlend?Math.min(goal,camBlend+step):Math.max(goal,camBlend-step);
@@ -170,7 +174,7 @@ function tick(now){
   if(now<begin){$('count').textContent=Math.ceil((begin-now)/800);arr[0].c=c;view()}
   else{
    $('count').textContent='';if(!liveTime)arr=[];
-   liveTime+=dt*.12*+$('slow').value;
+   liveTime+=Math.min(dt,75)*.12*+$('slow').value;
    while(arr.length<Math.min(liveTime,F.count(mode))){
     arr.push({s:startState,c});startState=sim().step(startState,c)
    }
@@ -178,8 +182,9 @@ function tick(now){
   }
  }else if(playing){
   frame+=dt*.12*+$('slow').value;if(frame>=arr.length-1){playing=false;frame=arr.length-1}view()
- }else if(moving&&chaseView)view();
+ }else if((moving||looking)&&chaseView)view();
  requestAnimationFrame(tick)
 }
 $('evidence').ontoggle=()=>view();
-window.onresize=()=>{rail();view()};demo();requestAnimationFrame(tick);
+window.onresize=()=>{rail();view()};document.addEventListener('visibilitychange',()=>last=0);
+demo(location.hash==='#fast'?'fast':mode);requestAnimationFrame(tick);

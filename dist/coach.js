@@ -81,7 +81,7 @@ function notes(mode,i,arr,roll){
  if(mode==='fast'){
   const risk=arr.findIndex(({c},k)=>k>0&&c.a&&!arr[k-1].c.a&&arr[k-1].s.jump===1&&Flight.isDodge(c));
   if(risk>=0)return ['The second A at '+(risk/120).toFixed(2)+' s became a dodge','The stick plus air roll added up to the 0.5 dodge deadzone (|x| + |y| + roll), so you flipped instead of jumping. Center the stick and let go of LB and B before pressing A again.'];
-  return [i<22?'Hold A and RB, pull back':i<28?'Release A and center the stick':i<35?'Tap A again with a neutral stick':'Aim at the intercept','The example releases the stick at 0.18 s and presses A again at 0.23 s. Use the neutral transition as your cue. The game dodges once |x| + |y| + air roll reaches 0.5, so LB held on the second A flips you sideways.']
+  return [i<22?'Hold A and RB, pull back':i<23?'Center the stick':i<28?'Release A, keep RB down':i<35?'Tap A again with a neutral stick':i<50?'Pull back again to steepen the climb':'Center the stick and keep boosting','The example releases the stick at 0.18 s and presses A again at 0.23 s. Use the neutral transition as your cue. The game dodges once |x| + |y| + air roll reaches 0.5, so LB held on the second A flips you sideways.']
  }
  let radial=Math.hypot(...s.p.slice(0,2))-Flight.R;
  return [Math.abs(radial)>100?(radial>0?'You’re drifting wide':'You’re cutting inside'):c.rb?'Boost up and inward':'Coast between boost pulses',

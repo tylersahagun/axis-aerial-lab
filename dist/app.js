@@ -63,7 +63,7 @@ const Player=(()=>{
  }
  function ui(){const b=$('#pplay');if(b)b.textContent=playing?'Pause':'Play';$$('[data-view]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.view===view))}
  function tick(now){
-  const dt=Math.max(0,Math.min(.1,(now-last)/1000));last=now;
+  const dt=Math.max(0,document.hidden?0:(now-last)/1000);last=now;
   if(playing&&frames&&frames.length&&canvas&&canvas.isConnected){
    if(idx>=frames.length-1){hold+=dt;if(hold>1.2){idx=0;clock=0;hold=0;if(onEnd)onEnd()}}
    else{clock+=dt*rate;idx=Math.min(frames.length-1,Math.floor(clock*120))}
@@ -71,10 +71,12 @@ const Player=(()=>{
   }
   requestAnimationFrame(tick)
  }
+ document.addEventListener("visibilitychange",()=>last=performance.now());
  requestAnimationFrame(tick);
  return {load,draw,
   toggle(){playing=!playing;if(playing&&frames&&idx>=frames.length-1){idx=0;clock=0}ui()},
   restart(){idx=0;clock=0;hold=0;playing=true;ui();draw()},
+  get speed(){return rate},
   rate(r){rate=r;clock=idx/120},
   view(v){view=v;ui();draw()},
   get playing(){return playing}}
@@ -92,12 +94,12 @@ const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 function keyList(c){return `<dl class="keys">${c.keys.map(([k,v])=>`<div><dt>${esc(keyName(k))}</dt><dd>${esc(mirror(v))}</dd></div>`).join('')}</dl>`}
 function demoBlock(){return `<figure class="plate"><canvas id="pview" aria-label="Demo flight from the chase camera"></canvas>
  <figcaption class="pbar"><button class="btn small" id="pplay">Pause</button><button class="btn small ghost" id="prestart">Restart</button>
- <label class="speed">Speed <select id="prate"><option value="1">100%</option><option value=".75">75%</option><option value=".5">50%</option><option value=".25">25%</option></select></label>
+ <label class="speed">Speed <select id="prate"><option value="1">100%</option><option value="0.9">90%</option><option value="0.8">80%</option><option value="0.75">75%</option><option value="0.7">70%</option><option value="0.6">60%</option><option value="0.5">50%</option><option value="0.4">40%</option><option value="0.3">30%</option><option value="0.25">25%</option><option value="0.2">20%</option><option value="0.1">10%</option><option value="0.05">5%</option></select></label>
  <span class="seg" role="group" aria-label="Camera"><button class="btn small ghost" data-view="chase">Chase</button><button class="btn small ghost" data-view="above">Above</button></span>
  <span class="ptime" id="ptime">0.00 s</span></figcaption></figure>`}
 function wirePlayer(){
  $('#pplay').onclick=()=>Player.toggle();$('#prestart').onclick=()=>Player.restart();
- $('#prate').onchange=e=>Player.rate(+e.target.value);$$('[data-view]').forEach(b=>b.onclick=()=>Player.view(b.dataset.view));
+ $('#prate').value=String(Player.speed);$('#prate').onchange=e=>Player.rate(+e.target.value);$$('[data-view]').forEach(b=>b.onclick=()=>Player.view(b.dataset.view));
 }
 // Put a card's score and demo on the page.
 function show(c,scoreHost,extra={}){
