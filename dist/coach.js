@@ -70,6 +70,8 @@ function notes(mode,i,arr,roll){
   if(s.goal)return ['Goal!','The ball crossed the '+s.goal+' goal line. It goes back to the centre spot after 2 s.'];
   if(s.ground&&s.u[2]<.5)return ['On the wall','Jump with LB held. Tornado first (stick right), then start the clock when the hood lines up with the ball. Off the right wall you start at 25% of the revolution.'];
   if(s.flip&&s.flip.t<Flight.DODGE.time)return ['Dodging','For 0.65 s the stick does nothing, unless you pull against the flip to cancel it. Pitch stays locked 0.3 s after.'];
+  if(s.reset&&!s.ground)return ['Flip reset','Three or four wheels touched the ball, so your flip is back, with no timer. Press A with the stick to use it.'];
+  if((s.wheels||0)>0&&!s.ground)return ['Wheels on the ball',(s.wheels>=3?'That counts as landing: your flip comes back when you leave the ball. ':'One or two wheels don’t count; three or four do. ')+'While any wheel touches, the stick does nothing.'];
   if(!s.ground&&s.since<30)return ['On the ball','Stay under it: nose up into the ball, small boost taps. When you get too fast under it, fast up/down keeps the nose steady. The ball doesn’t bounce off the car, so a soft touch keeps it close.'];
   if(!s.ground)return ['In the air','Hold LB and watch the meter: make new inputs at beat 1. Boost when the nose points where you want to go. A second press of A dodges if the stick or air roll is held, so let go of LB for a plain double jump.'];
   return ['Freeplay','RT gas, LT brake, stick to steer, RB boost, A jump, X powerslide. A again with the stick dodges. Drive up a ramp onto the wall, or at the ball. Floor, walls and ball contact are estimates.']

@@ -65,7 +65,7 @@ function ui(){
  $('roll').options[1].disabled=mode==='clock';
  $('time').max=recording?F.count(mode)-1:arr.length-1;
  $('practice').textContent=recording?'Stop':'Try it';
- $('help').textContent=recording?'Drag the stick and hold buttons, or use the pad. '+(mode==='fast'?'Start with A + RB.':mode==='free'?({centre:'You start on the floor.',roof:'The ball starts on your roof: drive, then pop it with A.',wall:'The ball is rolling into the right wall: tap the brakes, follow it up, jump under it.'}[setup])+' Stop ends the run (up to 60 s).':'Already airborne. You control boost and roll.'):'Try it records your controls in this model. Use a gamepad, touch or keys.';
+ $('help').textContent=recording?'Drag the stick and hold buttons, or use the pad. '+(mode==='fast'?'Start with A + RB.':mode==='free'?({centre:'You start on the floor.',roof:'The ball starts on your roof: drive, then pop it with A.',wall:'The ball is rolling into the right wall: follow it up and jump under it.'}[setup])+' Stop ends the run (up to 60 s).':'Already airborne. You control boost and roll.'):'Try it records your controls in this model. Use a gamepad, touch or keys.';
  rail();view()
 }
 // Freeplay runs the world model (floor, walls, ball); the other drills run the flight model alone.
