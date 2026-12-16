@@ -57,13 +57,7 @@ function drawArena(line,poly,solid){
   else if(!solid)line(e.pts,team[e.team]+'99',1.2)
  }
 }
-function sphere({c,path,circ},bx,by,br){
- let grad=c.createRadialGradient(bx-br*.38,by-br*.55,1,bx,by,br);
- grad.addColorStop(0,'white');grad.addColorStop(.55,'#cedfed');grad.addColorStop(1,'#547185');
- circ(bx,by,br,grad);
- c.save();c.beginPath();c.arc(bx,by,br,0,tau);c.clip();
- for(let j=0;j<6;j++){let a=j*tau/5;path(arc(bx+(j===5?0:br*.97*Math.cos(a)),by+(j===5?0:br*.97*Math.sin(a)),br*.4,5),'#314659',1,true)}c.restore()
-}
+const sphere=Surface.shade;
 // Perspective view from behind the car, at game scale. cam comes from Cam.pose.
 // Revolution meter: the dot is where the roof points on screen. Top is beat 1, the hood facing you.
 function meter(ctx,x,y,r,ph){
@@ -127,11 +121,14 @@ function chase(el,arr,i,mode,alt,cam){
  if(cam.ball){
   const q=toCam(cam.ball);
   poly(arc(cam.ball[0],cam.ball[1],Cam.ballRadius*.85,24).map(p=>[...p,0]),'#050b164f');
-  if(q[2]>near+Cam.ballRadius)items.push([q[2],()=>{// Perspective silhouette of a sphere, including off-axis elongation.
+  if(q[2]>Cam.ballRadius+1e-3)items.push([q[2],()=>{// Perspective silhouette of a sphere, including off-axis elongation.
    const [x,y,z]=q,r=Cam.ballRadius,d=z*z-r*r,minor=focal*r/Math.sqrt(d);
-   c.save();c.translate(w/2+focal*x*z/d,h/2-focal*y*z/d);
-   c.rotate(Math.atan2(-y,x));c.scale(Math.sqrt(1+(x*x+y*y)/d),1);
-   sphere(ctx,0,0,minor);c.restore()}])
+   const bx=w/2+focal*x*z/d,by=h/2-focal*y*z/d,stretch=Math.sqrt(1+(x*x+y*y)/d);
+   if(Math.abs(bx-w/2)>w/2+minor*stretch||Math.abs(by-h/2)>h/2+minor*stretch)return;
+   c.save();c.translate(bx,by);
+   c.rotate(Math.atan2(-y,x));c.scale(stretch,1);
+   const eye=mul(cam.f,-1),right=x||y?unit(add(mul(cam.r,x),cam.u,y)):cam.r,up=cross(eye,right);
+   sphere(ctx,0,0,minor,s.ball?.axes,right,up,eye,[Math.hypot(x,y)/r,z/r]);c.restore()}])
  }
  for(const [,draw] of items.sort((a,b)=>b[0]-a[0]))draw();
  if(opts.meter)meter(ctx,w-46,meterY(w,h),22,Cam.phase(s,cam.u,mul(cam.f,-1)))
@@ -152,7 +149,7 @@ function field(el,arr,i,mode,close,alt){
   c.setLineDash([5,6]);line(arc(0,0,1200,160).map(p=>[...p,630]),'#91c7dbba',1.6);c.setLineDash([])
  }
  const [bx,by]=project(s.ball?s.ball.p:Cam.ball),br=zoom*Cam.ballRadius;
- if(Cam.ballFor(mode)&&Math.abs(bx-w/2)<w/2+br&&Math.abs(by-h/2)<h/2+br){circ(bx,by+br*.86,br*.8,'#050b164f');sphere(ctx,bx,by,br)}
+ if((s.ball||Cam.ballFor(mode))&&Math.abs(bx-w/2)<w/2+br&&Math.abs(by-h/2)<h/2+br){const [x,y]=project([...(s.ball?.p||Cam.ball).slice(0,2),0]);circ(x,y,br*.8,'#050b164f');sphere(ctx,bx,by,br,s.ball?.axes,right,up,eye)}
  if(arr.length>1){
   line(arr.map(x=>x.s.p),'#55eac646',3);
   c.shadowColor=mint;c.shadowBlur=8;line(arr.slice(Math.max(0,i-260),i+1).map(x=>x.s.p),mint,3);c.shadowBlur=0

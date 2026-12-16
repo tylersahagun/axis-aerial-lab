@@ -14,7 +14,7 @@ function draw(panel,key,i){
  find('h2').textContent={pop:'Centered pop',coast:'No dodge',wide:'Off center'}[key];
  const status=find('strong');status.textContent=s.flip?'Dodge used':s.reset?'Reset ready':s.wheels>=3?'On ball':'No reset';
  status.className=s.reset?'mint':s.flip?'gold':'';
- find('output').innerHTML=s.wheels+(s.wheels===1?' wheel':' wheels')+' touching<br>Ball vertical speed<br><b>'+Math.round(s.vel[2])+' uu/s</b>';
+ find('output').innerHTML=s.wheels+(s.wheels===1?' wheel':' wheels')+' touching<br>Ball vertical speed<br><b>'+Math.round(s.vel[2])+' uu/s</b><br>Spin '+len(s.spin).toFixed(2)+' rad/s';
  find('.pitch').classList.toggle('on',s.press);
  find('.pitch span').textContent=s.press?'A + stick up':'Neutral';
  Paint.dial(find('.pitch canvas'),[{c:{x:0,y:s.press?-1:0}}],0,0,'tap');
@@ -34,7 +34,7 @@ function draw(panel,key,i){
  }
  c.setLineDash([4,5]);path([[mid[0],0],[mid[0],h]],'#7eeaca96',1.4);c.setLineDash([]);
  path(run.slice(Math.max(i-24,0),i+1).map(f=>project(f.ball)),'#ffbc6190',3);
- function ball(){Paint.sphere(ctx,x,y,r)}
+ function ball(){Paint.sphere(ctx,x,y,r,s.ballAxes,right,up,eye)}
  if(z<mid[2])ball();
  Paint.vehicle(ctx,car,project,1,false);
  if(z>=mid[2])ball();

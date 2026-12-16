@@ -369,7 +369,7 @@ function underBall({vn=300,vt=0,bz=0,dx=0,dy=0,tilt=0,axis='pitch',hold=false,se
 // RocketSim 2.2.1's saved runs (dist/cases.js, tools/reset_cases.py): car upside down, dodge spent,
 // rising at 400 under a ball moving at 550. Dodge (stick up) at ticks 72-77 unless `coast`.
 const RS_RESET={car:{p:[0,0,530],v:[550,0,400],f:[.87758,0,-.47943],u:[-.47943,0,-.87758]},ball:[65,0,800],ballV:[550,0,0],
- sim:{pop:{reset:62,peak:4,flip:73,vz:301},wide:{reset:null,peak:2,vz:-443},coast:{reset:62,peak:4,vz:-376}}};
+ sim:{pop:{reset:62,peak:4,flip:73,vz:271},wide:{reset:null,peak:2,vz:-443},coast:{reset:62,peak:4,vz:-376}}};
 function rsReplay(kind){
  const W=Wd(),{car,ball,ballV}=RS_RESET,off=kind==='wide'?60:0;
  const s0={...W.initial({ball:awayBall()}),p:car.p,v:car.v,f:car.f,u:car.u,l:cross(car.u,car.f),w:[0,0,0],ground:false,jump:2,age:5,air:2,spin:0,

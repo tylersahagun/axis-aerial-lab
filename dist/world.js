@@ -35,7 +35,15 @@ function align(s,n){
  if(len(f)<1e-6)f=add(mul(s.u,-Math.sign(dot(s.f,n))||-1),n,-dot(s.u,n)*-1);
  f=unit(f);return {f,l:cross(n,f),u:n}
 }
-const ballAt=(p=[0,0,BALL.r+1.9],v=[0,0,0],w=[0,0,0])=>({p,v,w});
+const identity=[[1,0,0],[0,1,0],[0,0,1]];
+// Columns in world space, advanced with angular velocity, independent of the camera.
+function advanceAxes(axes=identity,w){
+ const speed=len(w);
+ if(speed<1e-10)return axes;
+ const axis=mul(w,1/speed);
+ return axes.map(v=>rot(v,axis,speed*dt))
+}
+const ballAt=(p=[0,0,BALL.r+1.9],v=[0,0,0],w=[0,0,0])=>({p,v,w,axes:identity});
 function initial({car=[0,-2800,REST],heading=[0,1,0],speed=0,ball=ballAt()}={}){
  const n=[0,0,1],f=unit(heading),l=cross(n,f);
  return {p:car,v:mul(f,speed),f,l,u:n,w:[0,0,0],spin:0,age:-1,jump:0,held:false,prevA:0,air:0,flip:null,ground:true,ball,since:99,kick:99,touches:0,goal:null,goalAt:0,t:0}
@@ -108,7 +116,7 @@ function body(a){
 }
 // Ball: gravity, drag, caps, then bounce off the arena with spin and friction.
 function ballStep(b){
- let v=cap(mul(add(b.v,G,dt),Math.pow(1-BALL.drag,dt)),BALL.max),w=cap(b.w,BALL.spin),p=add(b.p,v,dt);
+ let v=cap(add(mul(b.v,Math.pow(1-BALL.drag,dt)),G,dt),BALL.max),w=cap(b.w,BALL.spin),p=add(b.p,v,dt);
  const {d,n}=A.sdf(p);
  if(d<BALL.r){
   p=add(p,n,BALL.r-d);
@@ -120,7 +128,7 @@ function ballStep(b){
    v=add(add(v,dPerp),dPara);w=cap(add(w,cross(dPara,n),BALL.A*BALL.r),BALL.spin)
   }
  }
- return {p,v,w}
+ return {p,v,w,axes:advanceAxes(b.axes,w)}
 }
 // Car against ball, from RocketSim's Ball.cpp and RLConst.h: the ball doesn't bounce off the car
 // (restitution 0), friction is 2.0, and the game's extra push comes at most every other tick while
@@ -153,7 +161,7 @@ function contact(s,b,kick=99){
   const speed=Math.min(4600,len(add(b.v,s.v,-1)));
   bv=add(bv,dir,speed*lerp(EXTRA,speed));extra=true
  }
- return {ball:{p:add(closest,nb,BALL.r),v:cap(bv,BALL.max),w:cap(bw,BALL.spin)},carV:cv,carW:cap(cw,5.5),extra}
+ return {ball:{axes:b.axes,p:add(closest,nb,BALL.r),v:cap(bv,BALL.max),w:cap(bw,BALL.spin)},carV:cv,carW:cap(cw,5.5),extra}
 }
 // Wheels on the ball, from RocketSim (Car.cpp, btVehicleRL.cpp, CarConfig.cpp). Each wheel casts a ray
 // along -roof from its hard point, rest length + radius - 2.5 uu long (SUSPENSION_SUBTRACTION, 0.05 in
