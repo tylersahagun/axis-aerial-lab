@@ -1,8 +1,8 @@
 # Axis Aerial Lab
 
-[Open private trainer](https://axis-aerial-lab-6d3c.tylersahagun942450.chatgpt.site) · [Losfeld thesis](https://www.youtube.com/watch?v=NTOBUcqFLVs) · [Duet handoff](DUET.md)
+[Open the trainer](https://tylersahagun.github.io/axis-aerial-lab/) · [Losfeld thesis](https://www.youtube.com/watch?v=NTOBUcqFLVs) · [Duet handoff](DUET.md)
 
-An original educational flight model for Xbox controller practice. There are no game assets, game connections or automated gameplay. Open dist/index.html directly, or run `python -m http.server 8080 --bind 127.0.0.1 --directory dist` and open http://localhost:8080. No build or dependencies. GitHub changes do not automatically deploy to the private trainer.
+An original educational flight model for Xbox controller practice. There are no game assets, game connections or automated gameplay. Open dist/index.html directly, or run `python -m http.server 8080 --bind 127.0.0.1 --directory dist` and open http://localhost:8080. No build or dependencies. Each merge to main runs the tests and publishes dist/ to GitHub Pages (.github/workflows/pages.yml).
 
 Agent rules are in AGENTS.md (CLAUDE.md imports it). Plans and notes are in docs/plans/, proposed edits to the vault notes in docs/proposals/. This is a personal project, kept apart from SixFifty work.
 
@@ -11,7 +11,7 @@ Agent rules are in AGENTS.md (CLAUDE.md imports it). Plans and notes are in docs
 1. Center orbit, No roll, 30% speed. Switch between Chase and Field. Watch gold velocity continue sideways while mint thrust points inward and upward. This starts in flight. The target is a 10-second lap at 1,200 uu radius, not a launch recipe.
 2. Choose LB, See a miss, Test a change. At 0.15 seconds, try letting RB go. Inspect the purple branch. Compare the position 0.9 seconds later. Try it records a fresh model run at the selected speed. After recording, scrub to a moment, then test a change. Use Field guide to recall up to five tries. Export JSON for lasting storage.
 3. Single input. Compare 0° and 180° with the same brief stick movement. Losfeld clock compares stick phase with integrated spin around the nose. Gold marks the reference. Test Fast aerial for neutral between jumps.
-4. In Xbox Free Play try five quarter arcs. Count stable exits. Work toward wide Pillars loops, controlled wall pops, matching speed beneath the ball, a confirmed reset, a directed pop, then a defended goal. The four core drills use the browser model. The separate [reset viewer](https://axis-aerial-lab-6d3c.tylersahagun942450.chatgpt.site/reset.html) plays back three simulated contact sequences.
+4. In Xbox Free Play try five quarter arcs. Count stable exits. Work toward wide Pillars loops, controlled wall pops, matching speed beneath the ball, a confirmed reset, a directed pop, then a defended goal. The four core drills use the browser model. The separate [reset viewer](https://tylersahagun.github.io/axis-aerial-lab/reset.html) plays back three simulated contact sequences.
 
 ## Dell video and controller workflow
 
