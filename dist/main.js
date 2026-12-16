@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id),F=Flight;
 const bindings={lb:'Roll left',rb:'Boost',lt:'Reverse',rt:'Gas',X:'Slide',Y:'Toggle',a:'Jump',b:'Roll right'};
 let chaseView=true,ballCam=false,camBlend=0,prevY=false,camSet=Cam.load();
-let mode='orbit',roll=1,angle=0,arr,frame=0,playing=false,closeView=false,recording=false,source,alt=null,notice=null,historyList=[],held={},stick=null,keys={},pad,last=0,begin,startState,liveTime=0;
+let mode='orbit',roll=1,angle=0,setup='centre',arr,frame=0,playing=false,closeView=false,recording=false,source,alt=null,notice=null,historyList=[],held={},stick=null,keys={},pad,last=0,begin,startState,liveTime=0;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=x=>x.toFixed(2),down=k=>+!!keys[k];
 const modeButtons=[...document.querySelectorAll('nav button')];
 for(let [key,name] of Object.entries(bindings)){
@@ -54,32 +54,32 @@ function view(){
  $('cue').textContent=title;$('description').textContent=detail
 }
 function ui(){
- $('roll').value=roll;$('angle').value=Math.round(angle*180/Math.PI);
+ $('roll').value=roll;$('angle').value=Math.round(angle*180/Math.PI);$('setup').value=setup;$('setup').hidden=mode!=='free';
  modeButtons.forEach(b=>b.classList.toggle('active',b.dataset.m===mode));
  $('chase').classList.toggle('active',chaseView);$('wide').classList.toggle('active',!chaseView&&!closeView);$('closeup').classList.toggle('active',!chaseView&&closeView);
  camUI();
- for(let id of ['again','change','time','play','back','next','roll','angle','sample','file','import','export','slow','guide'])$(id).disabled=recording;
+ for(let id of ['again','change','time','play','back','next','roll','angle','setup','sample','file','import','export','slow','guide'])$(id).disabled=recording;
  modeButtons.forEach(b=>b.disabled=recording);
  $('roll').disabled=recording||mode==='fast'||mode==='free';$('angle').disabled=recording||mode==='fast'||mode==='free';
  $('sample').disabled=$('change').disabled=recording||mode==='free';
  $('roll').options[1].disabled=mode==='clock';
  $('time').max=recording?F.count(mode)-1:arr.length-1;
  $('practice').textContent=recording?'Stop':'Try it';
- $('help').textContent=recording?'Drag the stick and hold buttons, or use the pad. '+(mode==='fast'?'Start with A + RB.':mode==='free'?'You start on the floor. Stop ends the run (up to 60 s).':'Already airborne. You control boost and roll.'):'Try it records your controls in this model. Use a gamepad, touch or keys.';
+ $('help').textContent=recording?'Drag the stick and hold buttons, or use the pad. '+(mode==='fast'?'Start with A + RB.':mode==='free'?({centre:'You start on the floor.',roof:'The ball starts on your roof: drive, then pop it with A.',wall:'The ball is rolling into the right wall: tap the brakes, follow it up, jump under it.'}[setup])+' Stop ends the run (up to 60 s).':'Already airborne. You control boost and roll.'):'Try it records your controls in this model. Use a gamepad, touch or keys.';
  rail();view()
 }
 // Freeplay runs the world model (floor, walls, ball); the other drills run the flight model alone.
-const sim=()=>mode==='free'?{initial:()=>World.initial(),step:World.step}:{initial:()=>F.initial(mode,roll,angle),step:F.step};
-function runInputs(inputs){if(mode!=='free')return F.run(mode,roll,angle,inputs);let s=World.initial();return inputs.map(c=>{const f={s,c};s=World.step(s,c);return f})}
+const sim=()=>mode==='free'?{initial:()=>World.setup(setup),step:World.step}:{initial:()=>F.initial(mode,roll,angle),step:F.step};
+function runInputs(inputs){if(mode!=='free')return F.run(mode,roll,angle,inputs);let s=World.setup(setup);return inputs.map(c=>{const f={s,c};s=World.step(s,c);return f})}
 function demo(m=mode){
  mode=m;roll=+$('roll').value;angle=+$('angle').value*Math.PI/180;
  if(mode==='clock'&&!roll)roll=1;
  if(mode==='fast'||mode==='free'){angle=0;roll=mode==='free'?1:0}
- frame=0;playing=false;notice=alt=null;source='MODEL DEMO';arr=mode==='free'?World.demo():F.run(mode,roll,angle);closeView=mode==='tap'||mode==='clock';ui()
+ frame=0;playing=false;notice=alt=null;source='MODEL DEMO';arr=mode!=='free'?F.run(mode,roll,angle):setup==='roof'?Patterns.groundAir():setup==='wall'?Patterns.wallAir():World.demo();closeView=mode==='tap'||mode==='clock';ui()
 }
 function seek(i){frame=clamp(i,0,arr.length-1);playing=false;notice=alt=null;view()}
 modeButtons.forEach(b=>b.onclick=()=>{if(mode==='fast')$('roll').value='1';demo(b.dataset.m)});
-$('roll').onchange=$('angle').onchange=()=>demo();$('again').onclick=()=>demo();
+$('roll').onchange=$('angle').onchange=()=>demo();$('setup').onchange=()=>{setup=$('setup').value;demo()};$('again').onclick=()=>demo();
 $('wide').onclick=()=>{chaseView=closeView=false;ui()};$('closeup').onclick=()=>{chaseView=false;closeView=true;ui()};$('chase').onclick=()=>{chaseView=true;ui()};
 // Camera settings. Y or the button toggles ball cam; the blend runs in real time at the transition speed.
 const camNames={fov:['Field of view','°',1],distance:['Distance','',10],height:['Height','',10],angle:['Angle','°',1],stiffness:['Stiffness','',.05],swivel:['Swivel speed','',.1],transition:['Transition speed','',.1]};
@@ -125,7 +125,7 @@ $('change').onclick=()=>{
  }
  view()
 };
-function packet(){return {schema:'axis-1',mode,roll,angle,source,hz:120,created:new Date().toISOString(),frames:arr}}
+function packet(){return {schema:'axis-1',mode,roll,angle,setup,source,hz:120,created:new Date().toISOString(),frames:arr}}
 function download(obj){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj)],{type:'application/json'}));a.download='axis-'+mode+'-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }
@@ -134,7 +134,7 @@ function restore(p){
  if(p.schema!=='axis-1'||p.hz!==120||!['orbit','clock','fast','tap','free'].includes(p.mode)||![0,1,-1].includes(p.roll)||![0,Math.PI/2,Math.PI,1.5*Math.PI].includes(p.angle)||!Array.isArray(p.frames)||!p.frames.length||p.frames.length>F.count(p.mode))throw Error();
  const inputs=p.frames.map(({c})=>{let obj=F.idle();for(let k in obj){
  if(!Number.isFinite(c[k])||c[k]<(k==='x'||k==='y'?-1:0)||c[k]>1)throw Error();obj[k]=c[k]}return obj});
- mode=p.mode;roll=p.roll;angle=p.angle;arr=runInputs(inputs);frame=0;playing=false;source='LOADED RUN';notice=alt=null;closeView=mode==='tap'||mode==='clock';ui()
+ mode=p.mode;roll=p.roll;angle=p.angle;setup=Object.hasOwn(World.SETUPS,p.setup)?p.setup:'centre';arr=runInputs(inputs);frame=0;playing=false;source='LOADED RUN';notice=alt=null;closeView=mode==='tap'||mode==='clock';ui()
 }
 $('import').onclick=()=>$('file').click();
 $('file').onchange=async e=>{try{let f=e.target.files[0];if(!f)return;if(f.size>4000000)throw Error();restore(JSON.parse(await f.text()))}catch{$('saved').textContent='Choose an Axis model JSON export.'}finally{e.target.value=''}};

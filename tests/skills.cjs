@@ -32,7 +32,8 @@ const expected={tornado:'agree',reverseTornado:'agree',holdOne:'agree',clock:'di
  doubleClock:'agree',turnLeft:'agree',turnRight:'partly',reverseClock:'agree',halfSlowA:'agree',halfFastA:'partly',halfSlowB:'agree',
  halfFastB:'agree',upDown:'agree',leftRight:'partly',exercise1:'disagree',speed:'partly',slowDown:'partly',wall:'agree',tap:'finding',rings:'finding',
  wallTouch:'finding',groundSpeed:'finding',circle:'finding',
- frontFlip:'finding',sideFlip:'finding',backFlip:'finding',diagonalFlip:'finding',halfFlip:'finding',speedFlip:'agree',stall:'finding',lbJump:'agree',flipWindow:'finding'};
+ frontFlip:'finding',sideFlip:'finding',backFlip:'finding',diagonalFlip:'finding',halfFlip:'finding',speedFlip:'agree',stall:'finding',lbJump:'agree',flipWindow:'finding',
+ groundAir:'finding',wallAir:'finding',brakeTap:'partly',fromBelow:'partly'};
 const res=P.results();
 assert.deepStrictEqual(Object.keys(res).sort(),Object.keys(expected).sort(),'every check is listed');
 for(const [k,v] of Object.entries(res)){

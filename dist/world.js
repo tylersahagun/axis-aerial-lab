@@ -2,9 +2,10 @@
 // A world state is a car state (as in model.js) plus ground, ball and touch fields, so every view,
 // recording and test that reads s.p, s.f, s.v keeps working.
 // Sources: RLBot wiki for throttle, braking, coasting, ground boost, turning curvature, ball radius,
-// drag and the car-ball "extra impulse"; RLUtilities' ball bounce model for bounces and spin.
+// drag and the extra-impulse curve; RLUtilities' ball bounce model for bounces and spin; RocketSim
+// for car-world contact, dodges and the car-ball touch.
 // Estimates, not yet checked against the game: the sticky force, the fall-off rule, the car's
-// bounce off surfaces, powerslide grip and the rigid part of a car-ball hit.
+// inertia, powerslide grip and the contact point on the hitbox.
 const World=(()=>{
 const F=typeof Flight!=='undefined'?Flight:require('./model.js');
 const A=typeof Arena!=='undefined'?Arena:require('./arena.js');
@@ -37,7 +38,7 @@ function align(s,n){
 const ballAt=(p=[0,0,BALL.r+1.9],v=[0,0,0],w=[0,0,0])=>({p,v,w});
 function initial({car=[0,-2800,REST],heading=[0,1,0],speed=0,ball=ballAt()}={}){
  const n=[0,0,1],f=unit(heading),l=cross(n,f);
- return {p:car,v:mul(f,speed),f,l,u:n,w:[0,0,0],spin:0,age:-1,jump:0,held:false,prevA:0,air:0,flip:null,ground:true,ball,since:99,touches:0,goal:null,goalAt:0,t:0}
+ return {p:car,v:mul(f,speed),f,l,u:n,w:[0,0,0],spin:0,age:-1,jump:0,held:false,prevA:0,air:0,flip:null,ground:true,ball,since:99,kick:99,touches:0,goal:null,goalAt:0,t:0}
 }
 // On a surface: drive, steer, stick, or fall off.
 function drive(s,c){
@@ -121,8 +122,11 @@ function ballStep(b){
  }
  return {p,v,w}
 }
-// Car against ball: closest point on the hitbox, a rigid bounce, and the game's extra push on a new touch.
-function contact(s,b){
+// Car against ball, from RocketSim's Ball.cpp and RLConst.h: the ball doesn't bounce off the car
+// (restitution 0), friction is 2.0, and the game's extra push comes at most every other tick while
+// the two stay in contact. The contact point is the closest point on the hitbox; the ball is a solid sphere.
+const TOUCH={mu:2,e:0};
+function contact(s,b,kick=99){
  const hc=add(add(s.p,s.f,CAR.off[0]),s.u,CAR.off[2]),rel=add(b.p,hc,-1),axes=[s.f,s.l,s.u];
  const q=axes.map((a,k)=>clamp(dot(rel,a),-CAR.half[k],CAR.half[k]));
  const closest=add(add(add(hc,s.f,q[0]),s.l,q[1]),s.u,q[2]);
@@ -131,29 +135,35 @@ function contact(s,b){
  let nb;
  if(dist>1e-6)nb=mul(off,1/dist);
  else{const k=[0,1,2].sort((i,j)=>(CAR.half[i]-Math.abs(dot(rel,axes[i])))-(CAR.half[j]-Math.abs(dot(rel,axes[j]))))[0];nb=mul(axes[k],Math.sign(dot(rel,axes[k]))||1)}
- const vc=add(s.v,cross(s.w,add(closest,s.p,-1))),vrel=add(b.v,vc,-1),vn=dot(vrel,nb);
- let bv=b.v,cv=s.v;
+ const rc=add(closest,s.p,-1),rb=mul(nb,-BALL.r),Ib=.4*BALL.mass*BALL.r*BALL.r;
+ let bv=b.v,bw=b.w,cv=s.v,cw=s.w;
+ const relV=()=>add(add(bv,cross(bw,rb)),add(cv,cross(cw,rc)),-1);
+ const kOf=n=>1/BALL.mass+1/CAR.mass+dot(n,cross(invI(s,cross(rc,n)),rc))+dot(n,cross(mul(cross(rb,n),1/Ib),rb));
+ const push=(n,J)=>{bv=add(bv,n,J/BALL.mass);bw=add(bw,cross(rb,n),J/Ib);cv=add(cv,n,-J/CAR.mass);cw=add(cw,invI(s,cross(rc,n)),-J)};
+ const vn=dot(relV(),nb);
  if(vn<0){
-  const J=-(1+CAR.e*BALL.e)*vn/(1/BALL.mass+1/CAR.mass);
-  bv=add(bv,nb,J/BALL.mass);cv=add(cv,nb,-J/CAR.mass)
+  const J=-(1+TOUCH.e)*vn/kOf(nb);push(nb,J);
+  const v2=relV(),vt=add(v2,nb,-dot(v2,nb)),slip=len(vt);
+  if(slip>1e-6){const t=mul(vt,-1/slip);push(t,Math.min(TOUCH.mu*J,slip/kOf(t)))}
  }
  let extra=false;
- if(s.since>1){
+ if(kick>=2){
   let dir=add(b.p,s.p,-1);dir=[dir[0],dir[1],dir[2]*.35];
   dir=unit(add(dir,s.f,-.35*dot(dir,s.f)));
   const speed=Math.min(4600,len(add(b.v,s.v,-1)));
   bv=add(bv,dir,speed*lerp(EXTRA,speed));extra=true
  }
- return {ball:{p:add(closest,nb,BALL.r),v:cap(bv,BALL.max),w:b.w},carV:cv,extra}
+ return {ball:{p:add(closest,nb,BALL.r),v:cap(bv,BALL.max),w:cap(bw,BALL.spin)},carV:cv,carW:cap(cw,5.5),extra}
 }
 function step(s,c){
- let car=s.ground?drive(s,c):fly(s,c),ball=ballStep(s.ball),since=s.since+1,touches=s.touches;
- const hit=contact(car,ball);
- if(hit){ball=hit.ball;car={...car,v:cap(hit.carV,MAXCAR)};if(hit.extra)touches++;since=0}
+ let car=s.ground?drive(s,c):fly(s,c),ball=ballStep(s.ball),since=s.since+1,touches=s.touches,kick=(s.kick??99)+1;
+ const hit=contact(car,ball,kick);
+ // A touch counts when the car and ball were apart the tick before.
+ if(hit){ball=hit.ball;car={...car,v:cap(hit.carV,MAXCAR),w:hit.carW};if(s.since>=1)touches++;if(hit.extra)kick=0;since=0}
  let goal=s.goal,goalAt=s.goalAt;
  if(!goal&&Math.abs(ball.p[1])>A.BACK+BALL.r&&Math.abs(ball.p[0])<A.GOAL.half&&ball.p[2]<A.GOAL.height){goal=ball.p[1]>0?'orange':'blue';goalAt=s.t}
  if(goal&&s.t-goalAt>2){ball=ballAt();goal=null}   // put the ball back on the centre spot after a goal
- return {...car,ball,since,touches,goal,goalAt,t:s.t+dt}
+ return {...car,ball,since,touches,kick,goal,goalAt,t:s.t+dt}
 }
 function run(start,control,ticks){
  let s=start;const out=[];
@@ -161,6 +171,16 @@ function run(start,control,ticks){
  out.push({s,c:out.at(-1).c});
  return out
 }
+// Freeplay starts. Ball on roof: parked, the ball resting on the hitbox top. Ball to the right wall:
+// the ball rolls hard into the right wall, steep, with you 300 uu behind it at 60% of its speed.
+const roofBall=(p,v=[0,0,0])=>ballAt([p[0],p[1]+CAR.off[0],REST+CAR.off[2]+CAR.half[2]+BALL.r+.5],v);
+const WALL={ball:[2400,-1600],v:[2300,500,0],behind:300};
+function wallStart({v=WALL.v,behind=WALL.behind}={}){
+ const d=unit(v),car=add(WALL.ball,d,-behind);
+ return initial({car:[car[0],car[1],REST],heading:d,speed:len(v)*.6,ball:ballAt([...WALL.ball,BALL.r+1.9],v)})
+}
+const SETUPS={centre:()=>initial(),roof:()=>initial({car:[0,-3000,REST],ball:roofBall([0,-3000])}),wall:()=>wallStart()};
+const setup=name=>(SETUPS[name]||SETUPS.centre)();
 // Freeplay demo: boost from the blue half straight through the ball and into the orange goal.
 function demo(){
  return run(initial(),(s,i)=>{
@@ -168,6 +188,6 @@ function demo(){
   return {...idle(),rt:1,rb:+(i<150),x:clamp(-3*err,-1,1)}
  },hz*5)
 }
-return {demo,REST,STICKY,BALL,CAR,BODY,body,THROTTLE,CURVE,EXTRA,lerp,initial,ballAt,step,run,drive,fly,ballStep,contact,align}
+return {demo,SETUPS,setup,roofBall,WALL,wallStart,REST,STICKY,BALL,CAR,BODY,TOUCH,body,invI,THROTTLE,CURVE,EXTRA,lerp,initial,ballAt,step,run,drive,fly,ballStep,contact,align}
 })();
 if(typeof module!=='undefined')module.exports=World;

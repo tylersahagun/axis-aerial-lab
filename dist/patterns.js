@@ -161,9 +161,85 @@ function circle(speed){
   const vf=dot(s.v,s.f);return {...idle(),x:1,rt:vf<speed?1:0,lt:0}
  },hz*3)
 }
+const awayBall=()=>Wd().ballAt([3000,3000,Wd().BALL.r+1.9]);
+// Air dribbles. An autopilot, not a human rhythm: it holds LB, keeps the car under the ball on the
+// line it wants to push the ball along, points the nose with the stick and pulses boost. `vh` is the
+// flat ball speed it aims for toward `goal`, `vz` the climb. Gains are tuned per setup.
+function dribblePilot({roll=1,vh=300,vz=0,goal=[0,5120,300],gap=5,Kp=10,Kd=11,Kh=1,gain=74}={}){
+ const W=Wd(),D=W.BALL.r+W.CAR.half[0]+W.CAR.off[0]-gap,G=[0,0,-650];let acc=0;
+ return s=>{
+  const b=s.ball,c=idle();c.lb=+(roll>0);c.b=+(roll<0);
+  const to=add(goal,b.p,-1),h=unit([to[0],to[1],0]);
+  const want=add(mul(add(mul(h,vh),[b.v[0],b.v[1],0],-1),Kh),[0,0,2.5*(vz-b.v[2])]);
+  const push=mul(add(want,G,-1),7/6),target=add(b.p,unit(push),-D);   // 7/6: the car carries the ball's weight too
+  const T=add(add(push,add(target,s.p,-1),Kp),add(b.v,s.v,-1),Kd);
+  const aim=unit(T),{f,w,u,l}=s,spin=dot(f,w),side=add(w,f,-spin);
+  const torque=add(add(mul(cross(f,aim),gain),side,-9.25),cross(side,f),spin);
+  const raw=(a,k2,d)=>{const need=dot(torque,a)+d*dot(w,a);return -need/(k2+Math.sign(need)*d*dot(w,a)||1)};
+  [c.x,c.y]=cap([raw(u,8.92,1.886),raw(l,12.146,2.798)],1);
+  acc+=dot(f,aim)>.7?Math.min(1,len(T)/1058):0;if(acc>=1){c.rb=1;acc-=1}
+  return c
+ }
+}
+// Run `rule` until the dribble ends: after the first touch from `from` on, the ball drops under
+// 110 uu, gets 450 uu from the car, or the car lands; or there is no touch within 1.5 s.
+// Stops `tail` s after that.
+function dribbleRun(s,rule,{seconds=7,tail=.6}={}){
+ const W=Wd(),out=[];let from=null,lost=null,touched=false;
+ for(let i=0;i<hz*seconds;i++){
+  const c=rule(s,i);out.push({s,c});s=W.step(s,c);
+  if(c.go&&from===null)from=i;
+  if(lost!==null){if(i-lost>tail*hz)break;continue}
+  if(from===null)continue;
+  if(s.since===0)touched=true;
+  if((touched&&(s.ball.p[2]<110||len(add(s.ball.p,s.p,-1))>450||(s.ground&&i-from>30)))||(!touched&&i-from>hz*1.5))lost=i
+ }
+ out.push({s,c:out.at(-1).c});out.from=from;out.lost=lost??out.length-1;return out
+}
+// Touches (new contacts), time kept up and the highest ball between `from` and the loss.
+function dribbleStats(f){
+ const a=f.from??0,b=f.lost;let touches=0,top=0;
+ for(let i=a+1;i<=b;i++){if(f[i].s.since===0&&f[i-1].s.since!==0)touches++;top=Math.max(top,f[i].s.ball.p[2])}
+ return {touches,time:(b-a)/hz,top,gap:touches>1?(b-a)/hz/touches:0}
+}
+// Ground to air: drive with the ball on the roof at `speed`, hold A `hold` ticks to pop it, then dribble.
+function groundAir({speed=1100,carry=1,hold=24,pilot={vz:300,vh:0,Kp:16,Kd:18,gain:74,Kh:2}}={}){
+ const W=Wd(),fly=dribblePilot(pilot);
+ const f=dribbleRun(W.initial({car:[0,-3500,W.REST],speed,ball:W.roofBall([0,-3500],[0,speed,0])}),(s,i)=>{
+  const t=Math.round(carry*hz);
+  if(i<t)return {...idle(),rt:Math.max(1e-4,Math.min(1,.02+(speed-dot(s.v,s.f))/300))};
+  if(i<t+hold)return {...idle(),a:1,go:i===t};
+  return fly(s)
+ });
+ return f
+}
+// Wall to air: the ball rolls hard into the right wall (steep, so it climbs; the model's ramp costs it
+// about half its speed). Tap the brakes `brake` ticks, follow at full gas, jump once the ball is
+// 100 uu above you on the wall, then dribble.
+function wallAir({brake=12,v,behind,pilot={Kp:20,Kd:18,gain:100,vh:0,Kh:2}}={}){
+ const W=Wd(),fly=dribblePilot(pilot);
+ let jumped=null;
+ return dribbleRun(W.wallStart({v,behind}),(s,i)=>{
+  const b=s.ball;
+  if(jumped===null){
+   if(s.ground&&s.u[2]<.3&&s.p[2]>200&&b.p[2]>s.p[2]+100)jumped=i;
+   else{const d=add(b.p,s.p,-1);return {...idle(),x:clamp1(-3*Math.atan2(dot(d,s.l),dot(d,s.f))),lt:+(i<brake),rt:+(i>=brake)}}
+  }
+  if(i-jumped<14)return {...idle(),a:1,lb:1,go:i===jumped};
+  return fly(s)
+ },{seconds:8})
+}
+// One touch in the air at `close` uu/s, then boost along the nose: from below, or from the front.
+function airTouch(kind,close=400){
+ const W=Wd(),z=1000,below=kind==='below',f=below?[0,0,1]:[0,1,0],u=below?[0,-1,0]:[0,0,1];
+ let s={...W.initial({ball:awayBall()}),p:[0,0,z],f,u,l:cross(u,f),v:mul(f,close),ground:false,jump:2,age:5,
+  ball:W.ballAt(below?[0,0,z+150]:[0,150,z])};
+ let first=null,again=null;
+ for(let i=0;i<hz*1.5;i++){s=W.step(s,{...idle(),rb:1});if(s.since===0){if(first===null)first=i;else if(again===null&&i>first+6)again=i}}
+ return {again:again===null?null:(again-first)/hz,drop:z-s.p[2],ballDrop:z-s.ball.p[2]}
+}
 // Dodges in the world model: drive on the floor, jump (A held `hold` ticks), wait `gap`, then A again with
 // `stick`. `then(j,s)` gives the inputs j ticks after the dodge; `base` is held throughout.
-const awayBall=()=>Wd().ballAt([3000,3000,Wd().BALL.r+1.9]);
 function dodgeRun({speed=1000,hold=10,gap=6,stick={y:-1},then=()=>({}),base={rt:1},seconds=2.4,y=-3000}={}){
  const W=Wd(),at=hold+gap;
  const f=W.run(W.initial({car:[0,y,W.REST],speed,ball:awayBall()}),(s,i)=>{
@@ -229,7 +305,8 @@ const dodgeDemos={
  lbJump:()=>fastAerial(true),
  flipWindow:()=>dodgeRun({speed:700,hold:24,gap:Math.round(1.2*hz),base:{},seconds:3}),
 };
-const worldDemos={wallExit:()=>wallExit(1),wallTouch,groundSpeed,circle:()=>circle(1000),...dodgeDemos};
+const worldDemos={wallExit:()=>wallExit(1),wallTouch,groundSpeed,circle:()=>circle(1000),...dodgeDemos,
+ groundAir:()=>groundAir(),wallAir:()=>wallAir(),wallAirLongBrake:()=>wallAir({brake:60})};
 function radius(frames){
  const pts=frames.slice(-240).map(f=>f.s.p),cx=pts.reduce((a,p)=>a+p[0],0)/pts.length,cy=pts.reduce((a,p)=>a+p[1],0)/pts.length;
  return pts.reduce((a,p)=>a+Math.hypot(p[0]-cx,p[1]-cy),0)/pts.length
@@ -342,6 +419,24 @@ const checks={
  flipWindow:{claim:'Your flip lasts 1.25 s.',run(){
   const ok=dodgeRun({hold:24,gap:Math.round(1.2*hz),base:{},seconds:1.8}),no=dodgeRun({hold:24,gap:Math.round(1.3*hz),base:{},seconds:1.8});
   return {verdict:'finding',says:`It's 1.25 s from the end of the jump, not from the press. Hold A for the full 0.2 s and A + stick ${(1.2).toFixed(1)} s after letting go still ${ok[ok.at+1].s.flip?'flips':'does nothing'} (${(ok.at/hz).toFixed(2)} s after the press); at 1.3 s it ${no[no.at+1].s.flip?'still flips':'does nothing'}. Leave a wall or the ceiling without jumping and the flip has no timer until you land.`}}},
+ groundAir:{claim:'Model demo: carry the ball on your roof, pop it with a jump, then keep it up in the air.',run(){
+  const W=Wd();let s=W.initial({car:[0,-3500,W.REST],ball:W.roofBall([0,-3500])}),off=null;
+  for(let i=0;i<hz*3&&off===null;i++){s=W.step(s,idle());if(dot(add(s.ball.p,s.p,-1),s.u)<100)off=i/hz}
+  const f=groundAir(),d=dribbleStats(f),pop=f[f.from+24].s;
+  return {verdict:'finding',says:`Parked, the ball stays on the roof ${off===null?'over 3':off.toFixed(1)} s before it creeps off the front: RocketSim's extra push aims from the car's centre, a little behind the roof's middle. Driving at 1100 uu/s, holding A for 0.2 s has the ball at ${r0(pop.ball.p[2])} uu as you let go. The autopilot then keeps it up ${d.time.toFixed(1)} s with ${d.touches} touches before the car lands, never higher than ${r0(d.top)} uu: it can hold the ball up but not lift it. Several touches are the ball resting on the nose: with no bounce off the car, it sits there.`}}},
+ wallAir:{claim:'Model demo: roll the ball up the right wall, follow it, jump off under it, then dribble.',run(){
+  const W=Wd(),WALL=W.WALL,f=wallAir(),d=dribbleStats(f),j=f[f.from].s,sp=len(WALL.v);
+  const climb=v=>{let b=W.ballAt([...WALL.ball,W.BALL.r+1.9],v),top=0;for(let i=0;i<hz*3;i++){b=W.ballStep(b);top=Math.max(top,b.p[2])}return top};
+  return {verdict:'finding',says:`The ball goes into the right wall at ${r0(sp)} uu/s, ${r0(deg(Math.atan2(WALL.v[1],WALL.v[0])))}° off straight at it, and climbs to ${r0(climb(WALL.v))} uu. That is steeper than your note's 45° for midfield: at 45° the same ball only reaches ${r0(climb([sp*Math.SQRT1_2,sp*Math.SQRT1_2,0]))} uu, because the model's ramp costs the ball about half its speed, likely more than the game does. The car taps the brakes 0.1 s, follows at full gas and jumps ${r0(j.p[2])} uu up the wall. The autopilot keeps the ball up ${d.time.toFixed(1)} s with ${d.touches} touches, up to ${r0(d.top)} uu.`}}},
+ brakeTap:{claim:'Tap the brakes for well under half a second, so the ball gets ahead of you and you stay under it.',run(){
+  const setups=[];for(const v of [[2300,500,0],[2500,700,0]])for(const behind of [300,450,600])setups.push({v,behind});
+  const kept=brake=>setups.map(o=>dribbleStats(wallAir({...o,brake})).time),mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+  const none=kept(0),tap=kept(12),fifth=kept(24),half=kept(60),n=a=>a.filter(t=>t>=3).length;
+  const better=mean(tap)>mean(none)+.5||n(tap)>n(none),worse=mean(half)<mean(none)-.5;
+  return {verdict:better&&worse?'agree':worse?'partly':'disagree',says:`Six wall setups, following at full gas after the tap. The autopilot keeps the ball up 3 s or more in ${n(none)} of 6 with no tap, ${n(tap)} with a 0.1 s tap, ${n(fifth)} with 0.2 s and ${n(half)} with 0.5 s (on average ${mean(none).toFixed(1)}, ${mean(tap).toFixed(1)}, ${mean(fifth).toFixed(1)} and ${mean(half).toFixed(1)} s). So half a second is too long, as you say. ${better?'A short tap helps.':`A 0.1 s tap changes little here (${mean(tap).toFixed(1)} s against ${mean(none).toFixed(1)}): the ball gets ahead anyway, because it is rolling faster than you when it reaches the wall.`}`}}},
+ fromBelow:{claim:'Hit the ball from below, never from the front.',run(){
+  const b=airTouch('below'),f=airTouch('front');
+  return {verdict:'partly',says:`In the air at 400 uu/s, the touch itself doesn't care which side you hit: RocketSim's push sends the ball off just as hard, and boosting after it you meet it again ${b.again.toFixed(2)} s later from below and ${f.again.toFixed(2)} s from the front. The difference is gravity: from below your boost holds you and the ball up (you both climb about ${r0(-b.drop)} uu in 1.5 s); from the front you both fall about ${r0(f.drop)} uu. Your note means the ground touch that sends the ball into the wall, which the model doesn't test.`}}},
  tap:{claim:'Air roll a little: a short tap of LB.',run(){
   let s=start({spin:false});const u0=s.u;for(let i=0;i<hz*1.5;i++)s=step(s,patterns.tap(s,i));
   return {verdict:'finding',says:`A 0.1 s tap of LB from no roll turns the car about ${r0(deg(Math.acos(dot(u0,s.u))))}° before it stops. Holding LB is one revolution every ${REV.toFixed(2)} s.`}}},
@@ -354,6 +449,6 @@ function results(){
  if(!cache){cache={};for(const [k,c] of Object.entries(checks))cache[k]={claim:c.claim,source:c.source,...c.run()}}
  return cache
 }
-return {REV,worldDemos,dodgeDemos,dodgeRun,halfFlip,kickoff,kickoffs,speedFlipRule,frontFlipRule,fastAerial,flatPush,landAt,wallExit,wallTouch,groundSpeed,circle,screenPhase,at,start,revs,base,patterns,analyze,demo,pilot,course,ringRadius,rings,forward,checks,results}
+return {REV,worldDemos,dodgeDemos,dribblePilot,dribbleRun,dribbleStats,groundAir,wallAir,airTouch,dodgeRun,halfFlip,kickoff,kickoffs,speedFlipRule,frontFlipRule,fastAerial,flatPush,landAt,wallExit,wallTouch,groundSpeed,circle,screenPhase,at,start,revs,base,patterns,analyze,demo,pilot,course,ringRadius,rings,forward,checks,results}
 })();
 if(typeof module!=='undefined')module.exports=Patterns;

@@ -43,6 +43,14 @@ Personal project, not SixFifty. Repo: [axis-aerial-lab](https://github.com/tyler
 
    Then all tests, a browser pass on every page and a screenshot.
 
+**What building #6 found:**
+- The model's ball loses about half its speed going up a ramp, so your 45° midfield roll only climbs to about 740 uu. The wall-to-air demo rolls the ball in at 2,350 uu/s, 12° off straight at the wall, and climbs to about 1,100.
+- The ground-to-air autopilot holds the ball up about 4 s (17 touches) but can't lift it above about 420 uu. A first version looked like 7 s because it counted driving with the ball on the roof; a dribble now ends when the car lands.
+- Brake tap: **partly**. Half a second loses the ball (2 of 6 wall setups kept, against 6 of 6). A 0.1 s tap changes little, because in this setup the ball reaches the wall faster than you anyway.
+- From below: **partly**. The touch itself pushes the ball off just as hard from any side; from below wins only because your boost holds you both up. The ground touch into the wall, which your note means, isn't tested.
+- Fast up/down: the Air dribble card now shows the existing up/down check (agrees) rather than a new one.
+- The question below: built right wall only, as your note says. A left-wall start is one line in `world.js` if you want it.
+
 ## Stays untouched
 - Air control in model.js (torque, damping, boost, the 5.5 cap). Only jumping and dodging change.
 - The arena, camera, Resets page and clip review.
