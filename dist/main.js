@@ -42,6 +42,7 @@ function view(){
  $('met').textContent=mode==='orbit'?'Radius':mode==='free'?'Touches':'Spin';
  $('radius').textContent=mode==='orbit'?Math.round(Math.hypot(...s.p.slice(0,2))):mode==='free'?s.touches:Math.round(Math.abs(s.spin)*360/F.tau)+'°';
  $('pos').textContent=Coach.at(c);
+ $('flipbox').hidden=!(mode==='free'||mode==='fast');$('flipst').textContent=F.flipText(s);
  if($('evidence').open)$('inferred').textContent=Inverse.describe(s,arr[i+1]?.s);
  for(let key in bindings)$('pad'+key).classList.toggle('pressed',c[key]>.1);
  $('ghost').hidden=!alt;

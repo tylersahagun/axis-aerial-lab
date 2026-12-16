@@ -69,15 +69,16 @@ function notes(mode,i,arr,roll){
  if(mode==='free'){
   if(s.goal)return ['Goal!','The ball crossed the '+s.goal+' goal line. It goes back to the centre spot after 2 s.'];
   if(s.ground&&s.u[2]<.5)return ['On the wall','Jump with LB held. Tornado first (stick right), then start the clock when the hood lines up with the ball. Off the right wall you start at 25% of the revolution.'];
-  if(!s.ground)return ['In the air','Hold LB and watch the meter: make new inputs at beat 1. Boost when the nose points where you want to go.'];
-  return ['Freeplay','RT gas, LT brake, stick to steer, RB boost, A jump, X powerslide. Drive up a ramp onto the wall, or at the ball. Floor, walls and ball contact are estimates.']
+  if(s.flip&&s.flip.t<Flight.DODGE.time)return ['Dodging','For 0.65 s the stick does nothing, unless you pull against the flip to cancel it. Pitch stays locked 0.3 s after.'];
+  if(!s.ground)return ['In the air','Hold LB and watch the meter: make new inputs at beat 1. Boost when the nose points where you want to go. A second press of A dodges if the stick or air roll is held, so let go of LB for a plain double jump.'];
+  return ['Freeplay','RT gas, LT brake, stick to steer, RB boost, A jump, X powerslide. A again with the stick dodges. Drive up a ramp onto the wall, or at the ball. Floor, walls and ball contact are estimates.']
  }
  if(mode==='clock')return ['One stick circle per roll',beat(arr,i)+' '+(roll<0?'B uses counterclockwise.':'LB uses clockwise.')+' The target tracks accumulated spin, starting at 3.'];
  if(mode==='tap')return [i<12?'Find the roof first':i<29?'Watch the small right input':'Watch the nose after release','The demo moves the stick right from 0.10 to 0.24 s. Reset at 180° start roll and compare the same pulse. The car’s local right side has moved.'];
  if(mode==='fast'){
-  const risk=arr.findIndex(({c},k)=>k>0&&c.a&&!arr[k-1].c.a&&arr[k-1].s.jump===1&&Math.hypot(c.x,c.y)>=.5);
-  if(risk>=0)return ['Check the second A at '+(risk/120).toFixed(2)+' s','The stick was off center. In game you risk a dodge. This model skips the second jump above its illustrative 50% threshold. Center before pressing A again.'];
-  return [i<22?'Hold A and RB, pull back':i<28?'Release A and center the stick':i<35?'Tap A again with a neutral stick':'Aim at the intercept','The example releases the stick at 0.18 s and presses A again at 0.23 s. Use the neutral transition as your cue. Your dodge deadzone and timing may differ.']
+  const risk=arr.findIndex(({c},k)=>k>0&&c.a&&!arr[k-1].c.a&&arr[k-1].s.jump===1&&Flight.isDodge(c));
+  if(risk>=0)return ['The second A at '+(risk/120).toFixed(2)+' s became a dodge','The stick plus air roll added up to the 0.5 dodge deadzone (|x| + |y| + roll), so you flipped instead of jumping. Center the stick and let go of LB and B before pressing A again.'];
+  return [i<22?'Hold A and RB, pull back':i<28?'Release A and center the stick':i<35?'Tap A again with a neutral stick':'Aim at the intercept','The example releases the stick at 0.18 s and presses A again at 0.23 s. Use the neutral transition as your cue. The game dodges once |x| + |y| + air roll reaches 0.5, so LB held on the second A flips you sideways.']
  }
  let radial=Math.hypot(...s.p.slice(0,2))-Flight.R;
  return [Math.abs(radial)>100?(radial>0?'You’re drifting wide':'You’re cutting inside'):c.rb?'Boost up and inward':'Coast between boost pulses',

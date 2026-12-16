@@ -59,6 +59,26 @@ const groups=[
   {id:'ground-speed',title:'Speed on the ground',keys:[['RT','gas'],['RB','boost'],['LT','brake, then reverse']],check:'groundSpeed',demo:'groundSpeed',
    text:'Gas alone tops out at 1410 uu/s; boost takes you to 2300, and you are supersonic from 2200. Let go of RT to coast, which slows you about 525 uu/s each second. LT brakes much harder, about 3500 uu/s each second, then reverses. Source: RLBot wiki.'},
  ]},
+ {id:'dodges',title:'Dodges: the second jump',intro:'After a jump you get one more press of A. With the stick centred it is a double jump; push the stick, or hold air roll, and it is a dodge. The dodge numbers come from RocketSim’s source (the RLBot wiki has no dodge page). These demos run in the world model, so the landings are estimates.',items:[
+  {id:'front-flip',title:'Front flip',keys:[['A','jump'],['A + stick up','second press']],check:'frontFlip',demo:'frontFlip',
+   text:'The quickest burst along the ground: 500 uu/s forward. For about 0.65 s the stick does nothing, then pitch stays locked another 0.3 s.'},
+  {id:'side-flip',title:'Side flip',keys:[['A','jump'],['A + stick left or right','second press']],check:'sideFlip',demo:'sideFlip',
+   text:'Sideways, and stronger the faster you are going forward.'},
+  {id:'back-flip',title:'Back flip',keys:[['A','jump'],['A + stick down','second press']],check:'backFlip',demo:'backFlip',
+   text:'Brakes you hard when you are driving forward, or adds speed when you are reversing. That second use is the half flip.'},
+  {id:'diagonal-flip',title:'Diagonal flip',keys:[['A','jump'],['A + stick up-right','second press']],check:'diagonalFlip',demo:'diagonalFlip',
+   text:'Splits the push between forward and side by the stick angle. The side share grows with speed.'},
+  {id:'half-flip',title:'Half flip: turn around',keys:[['LT','reverse'],['A','jump'],['A + stick down','back flip'],['Stick up','cancel, about 0.2 s in'],['LB','roll over once upside down']],check:'halfFlip',demo:'halfFlip',
+   text:'Reverse, back flip, then push the stick up to cancel: the flip stops pushing the rotation and you coast to upside down, facing back. Air roll over and land driving the other way, with your speed.'},
+  {id:'speed-flip',title:'Speed flip',keys:[['RB','hold the whole time'],['A','short jump'],['A + stick up-left','about 15° off straight'],['Stick down','straight away, to cancel'],['LB','hold to finish the roll and land']],check:'speedFlip',demo:'speedFlip',
+   text:'From your Speed flip kickoff note, not Losfeld. The cancel keeps the nose level, so boost keeps pushing you forward while the flip rolls you over.'},
+  {id:'stall',title:'Stall',keys:[['LB','hold'],['Stick','far right: the tornado input'],['A','press']],check:'stall',demo:'stall',
+   text:'Air roll left and stick right cancel inside the dodge, so it has no direction. You get the dodge’s float with no push and no spin.'},
+  {id:'lb-second-jump',title:'Let go of LB before the second jump',keys:[['A','jump, stick back'],['LB','let go'],['A','second jump, stick centred']],check:'lbJump',demo:'lbJump',
+   text:'Air roll counts as stick for the dodge. Holding LB on the second press of a fast aerial turns it into a side flip. The demo keeps LB held to show it.'},
+  {id:'flip-window',title:'How long your flip lasts',keys:[['A','jump'],['A + stick','within 1.25 s of letting go']],check:'flipWindow',demo:'flipWindow',
+   text:'The timer starts when you let go of the first jump, or at 0.2 s if you hold it. Roll off a wall or the ceiling without jumping and you keep the flip until you land.'},
+ ]},
  {id:'navigation',title:'Navigation and rings',intro:'Pick a direction at beat 1, give the first input, lock it, clock it, then catch the clock or refresh. Repeat every revolution.',items:[
   {id:'ground-turning',title:'Turning on the ground',keys:[['Stick','left or right'],['X','powerslide for a sharp turn']],check:'circle',demo:'circle',
    text:'Your turn radius grows with speed: about 145 uu standing, 250 at 500 uu/s, 425 at 1000 and 1135 at full speed. Slow down to turn tight, or powerslide. Source: RLBot wiki; the demo holds full lock at 1000 uu/s.'},
@@ -86,7 +106,7 @@ $('list').innerHTML=groups.map(g=>`<section class="group" id="${g.id}"><h2>${esc
  const r=x.check&&R[x.check],badge=r?`<span class="badge ${r.verdict}">${label[r.verdict]}</span>`:x.demo?'':'<span class="badge text">Text only</span>';
  return `<article class="card${x.demo?' demo':''}" id="${x.id}" tabindex="0"><h3><span>${esc(x.title)}</span>${badge}</h3>
  <div class="keys">${x.keys.map(([k,v])=>`<span class="key"><b>${esc(k)}</b>${esc(v)}</span>`).join('')}</div>
- <p>${esc(x.text)}</p>${r?`<p class="model"><b>${r.verdict==='finding'?'Model':'Losfeld'}:</b> ${esc(r.claim)}<br><b>Model check:</b> ${esc(r.says)}</p>`:''}
+ <p>${esc(x.text)}</p>${r?`<p class="model"><b>${r.source||(r.verdict==='finding'?'Model':'Losfeld')}:</b> ${esc(r.claim)}<br><b>Model check:</b> ${esc(r.says)}</p>`:''}
  ${x.link?`<p><a href="${x.link[0]}">${esc(x.link[1])} →</a></p>`:''}${x.demo?'<button class="watch">Watch</button>':''}</article>`}).join('')}</section>`).join('');
 // Viewer
 const view=$('view'),dialEl=$('stick'),camSet=Cam.load(),Z=[0,0,1];
@@ -122,7 +142,8 @@ function draw(){
  $('turn').textContent=Math.abs(turn)<1?'straight':Math.round(Math.abs(turn))+'° '+(turn>0?'right':'left');
  $('climb').textContent=Math.round(climb)+'°';
  $('spd').textContent=Math.round(len(s.v))+' uu/s';
- $('inputs').textContent=(c.lb?'LB ':'')+(c.b?'B ':'')+(c.rb?'RB ':'')+Coach.at(c);
+ $('inputs').textContent=(c.a?'A ':'')+(c.lb?'LB ':'')+(c.b?'B ':'')+(c.rb?'RB ':'')+(c.lt?'LT ':'')+Coach.at(c);
+ $('jumpst').textContent=Flight.flipText(s);
  $('time').textContent=(i/120).toFixed(2)+' s';
  $('scrub').value=i
 }

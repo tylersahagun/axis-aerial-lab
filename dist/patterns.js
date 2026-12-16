@@ -161,7 +161,75 @@ function circle(speed){
   const vf=dot(s.v,s.f);return {...idle(),x:1,rt:vf<speed?1:0,lt:0}
  },hz*3)
 }
-const worldDemos={wallExit:()=>wallExit(1),wallTouch,groundSpeed,circle:()=>circle(1000)};
+// Dodges in the world model: drive on the floor, jump (A held `hold` ticks), wait `gap`, then A again with
+// `stick`. `then(j,s)` gives the inputs j ticks after the dodge; `base` is held throughout.
+const awayBall=()=>Wd().ballAt([3000,3000,Wd().BALL.r+1.9]);
+function dodgeRun({speed=1000,hold=10,gap=6,stick={y:-1},then=()=>({}),base={rt:1},seconds=2.4,y=-3000}={}){
+ const W=Wd(),at=hold+gap;
+ const f=W.run(W.initial({car:[0,y,W.REST],speed,ball:awayBall()}),(s,i)=>{
+  const c={...idle(),...base};
+  if(i<hold)return {...c,a:1};
+  if(i<at)return c;
+  if(i===at)return {...c,a:1,...stick};
+  return {...c,...then(i-at,s)}
+ },Math.round(hz*seconds));
+ f.at=at;return f
+}
+const flatPush=f=>{const d=add(f[f.at+1].s.v,f[f.at].s.v,-1);return Math.hypot(d[0],d[1])};
+const landAt=f=>{const k=f.findIndex((x,i)=>i>f.at+2&&x.s.ground);return k<0?null:k/hz};
+// Half flip: reversing, back flip, cancel about 0.2 s in, then air roll over once the roof faces the floor.
+function halfFlip({hold=14,gap=6,cancel=26,roll='lb',start=-.6}={}){
+ const W=Wd(),at=hold+gap;let rolling=false;
+ const f=W.run(W.initial({car:[0,1500,W.REST],speed:-1000,ball:awayBall()}),(s,i)=>{
+  const c=idle();
+  if(i<hold)return {...c,a:1,lt:1};
+  if(i<at)return {...c,lt:1};
+  if(i===at)return {...c,a:1,y:1};
+  if(s.ground)return {...c,rt:1,rb:1};
+  const j=i-at;if(j>=cancel&&j<78)c.y=-1;
+  if(s.u[2]<start)rolling=true;if(rolling&&s.u[2]<.9)c[roll]=1;return c
+ },Math.round(hz*2.6));
+ f.at=at;return f
+}
+// Centre kickoff with gas and boost held: time until the first touch.
+function kickoff(rule,seconds=3.2){
+ const W=Wd(),f=W.run(W.initial({car:[0,-4608,W.REST]}),(s,i)=>({...idle(),rt:1,rb:1,...rule(i,s)}),Math.round(hz*seconds));
+ const k=f.findIndex(x=>x.s.touches>0);f.hit=k<0?Infinity:k/hz;return f
+}
+// Speed flip, as in your note: boost, short jump, flip `angle` left of straight, pull straight back at once to
+// cancel, hold LB (the same way as the flip) to finish the roll and land. Boost stays on.
+const speedFlipRule=({wait=.5,hold=3,gap=5,angle=15,cancel=1}={})=>{
+ const k=Math.round(wait*hz),at=k+hold+gap,sx=-Math.sin(rad(angle)),sy=-Math.cos(rad(angle));
+ return (i,s)=>i<k?{}:i<k+hold?{a:1}:i<at?{}:i===at?{a:1,x:sx,y:sy}:!s.ground?{y:+(i-at>=cancel&&i-at<78),lb:1}:{}
+};
+// Front flip kickoff: boost, jump, flip, let go of boost while flipping so it lands, then boost again.
+const frontFlipRule=({wait=1,hold=10,gap=3}={})=>{const k=Math.round(wait*hz),at=k+hold+gap;return (i,s)=>i<k?{}:i<k+hold?{a:1}:i<at?{}:i===at?{a:1,y:-1}:!s.ground?{rb:0}:{}};
+let kickCache=null;
+function kickoffs(){
+ if(kickCache)return kickCache;
+ const boost=kickoff(()=>({})).hit;
+ let front=null,speed=null;
+ for(const wait of [.6,.8,1,1.2]){const t=kickoff(frontFlipRule({wait})).hit;if(!front||t<front.t)front={t,wait}}
+ for(const wait of [0,.25,.5])for(const angle of [15,30,45])for(const cancel of [1,3]){const t=kickoff(speedFlipRule({wait,angle,cancel})).hit;if(!speed||t<speed.t)speed={t,wait,angle,cancel}}
+ return kickCache={boost,front,speed}
+}
+// A fast aerial from the floor with the trainer's inputs; with `lb` you hold LB from the first release on.
+function fastAerial(lb){
+ const W=Wd();
+ return W.run(W.initial({car:[0,-3000,W.REST],ball:awayBall()}),(s,i)=>{const c=F.guide(s,i,'fast');return lb&&i>=23?{...c,lb:1}:c},Math.round(hz*1.6))
+}
+const dodgeDemos={
+ frontFlip:()=>dodgeRun({stick:{y:-1}}),
+ sideFlip:()=>dodgeRun({stick:{x:1}}),
+ backFlip:()=>dodgeRun({stick:{y:1},speed:600}),
+ diagonalFlip:()=>dodgeRun({stick:{x:.71,y:-.71}}),
+ halfFlip:()=>halfFlip(),
+ speedFlip:()=>kickoff(speedFlipRule(kickoffs().speed)),
+ stall:()=>dodgeRun({speed:500,hold:24,gap:70,stick:{lb:1,x:1},then:(j,s)=>s.ground?{}:{lb:1,x:1},base:{},seconds:2.6}),
+ lbJump:()=>fastAerial(true),
+ flipWindow:()=>dodgeRun({speed:700,hold:24,gap:Math.round(1.2*hz),base:{},seconds:3}),
+};
+const worldDemos={wallExit:()=>wallExit(1),wallTouch,groundSpeed,circle:()=>circle(1000),...dodgeDemos};
 function radius(frames){
  const pts=frames.slice(-240).map(f=>f.s.p),cx=pts.reduce((a,p)=>a+p[0],0)/pts.length,cy=pts.reduce((a,p)=>a+p[1],0)/pts.length;
  return pts.reduce((a,p)=>a+Math.hypot(p[0]-cx,p[1]-cy),0)/pts.length
@@ -244,6 +312,36 @@ const checks={
  circle:{claim:'Your turn radius grows with speed.',run(){
   const r=[500,1000,1400].map(v=>radius(circle(v)));
   return {verdict:'finding',says:`Full lock in the world model: radius ${r.map(r0).join(', ')} uu at 500, 1000 and 1400 uu/s.`}}},
+ frontFlip:{claim:'Front flip: A, then A with the stick up.',run(){
+  const sp=[0,1000,1800].map(v=>flatPush(dodgeRun({speed:v,base:{}}))),f=dodgeRun({speed:1000,seconds:3}),k=Math.round(landAt(f)*hz);
+  const turn=deg(f.slice(f.at,k).reduce((t,x)=>t+dot(x.s.w,x.s.l)/hz,0));
+  return {verdict:'finding',says:`It adds ${r0(sp[0])} uu/s along the nose from rest and ${r0(sp[1])} at 1000 uu/s; at 1800 the 2300 speed cap trims it to ${r0(sp[2])}. The car turns ${r0(turn)}° and lands on its wheels ${(k/hz).toFixed(2)} s after the jump. Numbers from RocketSim's source.`}}},
+ sideFlip:{claim:'Side flip: A, then A with the stick left or right.',run(){
+  const sp=[0,1000].map(v=>flatPush(dodgeRun({speed:v,stick:{x:1},base:{}})));
+  return {verdict:'finding',says:`It pushes ${r0(sp[0])} uu/s sideways from rest and ${r0(sp[1])} at 1000 uu/s. The side push grows with forward speed, to 950 at 2300.`}}},
+ backFlip:{claim:'Back flip: A, then A with the stick down.',run(){
+  const sp=[0,1000].map(v=>flatPush(dodgeRun({speed:v,stick:{y:1},base:{}})));
+  return {verdict:'finding',says:`It pushes ${r0(sp[0])} uu/s backward from rest and ${r0(sp[1])} at 1000 uu/s forward. The backward push grows the most with speed: 1333 at 2300.`}}},
+ diagonalFlip:{claim:'Diagonal flip: A, then A with the stick up-right.',run(){
+  const at=v=>{const f=dodgeRun({speed:v,stick:{x:.71,y:-.71},base:{}}),d=add(f[f.at+1].s.v,f[f.at].s.v,-1);return [d[1],d[0]]};
+  const a=at(0),b=at(1000);
+  return {verdict:'finding',says:`From rest a 45° diagonal splits evenly: ${r0(a[0])} forward, ${r0(a[1])} right. At 1000 uu/s forward stays ${r0(b[0])} and right grows to ${r0(b[1])}.`}}},
+ halfFlip:{claim:'Half flip: reverse, back flip, cancel, air roll over. You end up driving the other way.',run(){
+  const f=halfFlip(),k=f.findIndex((x,i)=>i>f.at&&x.s.ground),s=f[k].s;
+  return {verdict:'finding',says:`Reversing at 1000 uu/s: the back flip adds 500 (you're moving the way the flip pushes), a cancel ${(26/hz).toFixed(2)} s in stops the rotation upside down, and an air roll lands you facing the other way ${(k/hz).toFixed(2)} s after the jump, at ${r0(len(s.v))} uu/s. Cancel much earlier or later and you land sideways: the model only finds a narrow window.`}}},
+ speedFlip:{source:'Your note',claim:'Speed flip: boost, jump, flip 15–45° off straight, pull straight back to cancel, air roll to land. Faster to the kickoff ball.',run(){
+  const {boost,front,speed}=kickoffs();
+  return {verdict:grade(speed.t<boost&&speed.t<front.t,speed.t<boost),says:`Centre kickoff to the first touch: boost only ${boost.toFixed(2)} s, boost and a front flip ${front.t.toFixed(2)} s, speed flip ${speed.t.toFixed(2)} s. Best speed flip found: boost ${speed.wait} s first, a 3-tick jump, the flip ${speed.angle}° left of straight, pull back ${speed.cancel===1?'on the next tick':speed.cancel+' ticks later'}. Hold LB, the same way as the flip: it finishes the barrel roll so you land on your wheels.`}}},
+ stall:{claim:'Stall: LB, stick far right, A. You hang in the air.',run(){
+  const f=dodgeDemos.stall(),k=f.at+1,h=t=>f[k+Math.round(t*hz)].s.p[2];
+  let s={...f[f.at].s};for(let i=0;i<Math.round(.65*hz);i++)s=Wd().step(s,{...idle(),lb:1,x:1});
+  return {verdict:'finding',says:`Air roll left and far right cancel, so the dodge has no push and no spin, but its float still runs: from 0.2 to 0.6 s you move ${r0(h(.6)-h(.2))} uu. Without the A press you'd drop ${r0(f[f.at].s.p[2]-s.p[2])} uu in those 0.65 s. It works with the tornado input.`}}},
+ lbJump:{source:'Common advice',claim:'Let go of air roll before the second jump of a fast aerial.',run(){
+  const a=fastAerial(false),b=fastAerial(true),h=f=>f[Math.round(1.2*hz)].s.p[2],flip=b.find(x=>x.s.flip);
+  return {verdict:grade(!!flip&&h(b)<h(a)-100,!!flip),says:`Air roll counts toward the dodge deadzone (|x| + |y| + roll ≥ 0.5). With LB still held, the second A is a side flip left: ${flip?r0(flatPush({...b,at:b.indexOf(flip)-1}))+' uu/s sideways':'no flip'}, and after 1.2 s you're ${r0(h(b))} uu up instead of ${r0(h(a))}.`}}},
+ flipWindow:{claim:'Your flip lasts 1.25 s.',run(){
+  const ok=dodgeRun({hold:24,gap:Math.round(1.2*hz),base:{},seconds:1.8}),no=dodgeRun({hold:24,gap:Math.round(1.3*hz),base:{},seconds:1.8});
+  return {verdict:'finding',says:`It's 1.25 s from the end of the jump, not from the press. Hold A for the full 0.2 s and A + stick ${(1.2).toFixed(1)} s after letting go still ${ok[ok.at+1].s.flip?'flips':'does nothing'} (${(ok.at/hz).toFixed(2)} s after the press); at 1.3 s it ${no[no.at+1].s.flip?'still flips':'does nothing'}. Leave a wall or the ceiling without jumping and the flip has no timer until you land.`}}},
  tap:{claim:'Air roll a little: a short tap of LB.',run(){
   let s=start({spin:false});const u0=s.u;for(let i=0;i<hz*1.5;i++)s=step(s,patterns.tap(s,i));
   return {verdict:'finding',says:`A 0.1 s tap of LB from no roll turns the car about ${r0(deg(Math.acos(dot(u0,s.u))))}° before it stops. Holding LB is one revolution every ${REV.toFixed(2)} s.`}}},
@@ -253,9 +351,9 @@ const checks={
 };
 let cache=null;
 function results(){
- if(!cache){cache={};for(const [k,c] of Object.entries(checks))cache[k]={claim:c.claim,...c.run()}}
+ if(!cache){cache={};for(const [k,c] of Object.entries(checks))cache[k]={claim:c.claim,source:c.source,...c.run()}}
  return cache
 }
-return {REV,worldDemos,wallExit,wallTouch,groundSpeed,circle,screenPhase,at,start,revs,base,patterns,analyze,demo,pilot,course,ringRadius,rings,forward,checks,results}
+return {REV,worldDemos,dodgeDemos,dodgeRun,halfFlip,kickoff,kickoffs,speedFlipRule,frontFlipRule,fastAerial,flatPush,landAt,wallExit,wallTouch,groundSpeed,circle,screenPhase,at,start,revs,base,patterns,analyze,demo,pilot,course,ringRadius,rings,forward,checks,results}
 })();
 if(typeof module!=='undefined')module.exports=Patterns;

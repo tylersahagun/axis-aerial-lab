@@ -16,8 +16,8 @@ for(const [mode,i] of Object.entries({orbit:18,tap:29,clock:32,fast:22})){
  assert(r.best.loss<r.base.loss);
  console.log(mode,r.best.title,r.base.loss,r.best.loss);
 }
-assert.equal(F.run('fast').at(-1).s.jump,2);
-assert.equal(C.sample('fast',0,0).at(-1).s.jump,1);
+assert.equal(F.run('fast').at(-1).s.jump,2);assert.equal(F.run('fast').at(-1).s.flip,null,'the demo double jumps');
+assert.ok(C.sample('fast',0,0).at(-1).s.flip,'the sample miss holds the stick back, so its second A is a back flip');
 for(let r of [-1,1]){
  assert.match(C.beat(F.run('clock',r),150),/1.00×/);
  assert.match(C.beat(C.sample('clock',r,0),150),/1.22×/);

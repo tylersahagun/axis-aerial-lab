@@ -17,24 +17,79 @@ function initial(mode,roll=1,angle=0){
  let f=orbit?unit(g.acc):fast?[0,1,0]:unit([0,0.45,1]);
  let l=rot(unit(cross(Z,f)),f,angle),u=cross(f,l);
  let w=orbit?add(mul(f,-roll*5),Z,rate):fast?zero:mul(f,-roll*5.5);
- return {p:orbit?g.p:[0,0,fast?17.01:H],v:orbit?g.v:fast?[0,380,0]:[0,240,0],f,l,u,w:cap(w,5.5),spin:0,age:fast?-1:-2,jump:0,held:false,prevA:0};
+ return {p:orbit?g.p:[0,0,fast?17.01:H],v:orbit?g.v:fast?[0,380,0]:[0,240,0],f,l,u,w:cap(w,5.5),spin:0,age:fast?-1:-2,jump:0,held:false,prevA:0,air:0,flip:null};
 }
+// Dodges, from RocketSim (src/Sim/Car/Car.cpp, src/RLConst.h), which took most of them from RLUtilities.
+// The RLBot wiki has no dodge page. Stick y is positive toward the player, so pitch input = c.y.
+const DODGE={dead:.5,window:1.25,push:500,side:1.9,back:2.5,backX:16/15,roll:260,pitch:224,time:.65,lock:.3,dampFrom:.15,dampAll:.21,damp:.35};
+const rollIn=c=>(c.b||0)-(c.lb||0);
+// A second press of A is a dodge when |yaw| + |pitch| + |roll| reaches the deadzone, so air roll counts.
+const isDodge=c=>Math.abs(c.x)+Math.abs(c.y)+Math.abs(rollIn(c))>=DODGE.dead;
+// Dodge direction in the car's flat frame: [forward, right]. Air roll adds to the side part,
+// so LB with the stick far right cancels to nothing: a stall.
+function dodgeDir(c){
+ const fwd=-c.y,side=c.x+rollIn(c);
+ if(Math.abs(side)<.1&&Math.abs(fwd)<.1)return [0,0];
+ const n=hypot(fwd,side);return [fwd/n,side/n]
+}
+// The instant push: 500 uu/s flat along the dodge, relative to the heading. The side part grows with
+// forward speed (x1.9 at 2300); a backward dodge gets 16/15 and grows to x2.5. A front dodge stays 500.
+function dodgePush(s,dir){
+ let [x,y]=dir.map(k=>Math.abs(k)<.1?0:k);
+ if(!x&&!y)return [0,0,0];
+ const vf=dot(s.v,s.f),ratio=Math.abs(vf)/2300,back=Math.abs(vf)<100?x<0:(x>=0)!==(vf>=0);
+ x*=DODGE.push*(((back?DODGE.back:1)-1)*ratio+1)*(back?DODGE.backX:1);
+ y*=DODGE.push*((DODGE.side-1)*ratio+1);
+ const f2=unit([s.f[0],s.f[1],0]),r2=[f2[1],-f2[0],0];
+ return add(mul(f2,x),r2,y)
+}
+// What the jump button can still do: 'jump' on a surface, a number of seconds left, Infinity when you
+// left a surface without jumping (no timer), 'flip' while dodging, 'used' after.
+function flipLeft(s){
+ if(s.age===-2)return 'none';
+ if(s.flip)return s.flip.t<DODGE.time?'flip':'used';
+ if(s.jump===0)return 'jump';
+ if(s.jump>=2)return 'used';
+ if(s.air<0)return Infinity;
+ return s.held&&s.age<.2?DODGE.window:Math.max(0,DODGE.window-s.air)
+}
+const flipText=s=>{const k=flipLeft(s);return k==='none'?'—':k==='jump'?'ready':k==='flip'?'flipping':k==='used'?'used':k===Infinity?'flip, no timer':k>0?'flip, '+k.toFixed(2)+' s left':'used'};
 function step(s,c){
- const {f,l,u,w}=s;
- const tr=36.08*(c.b-c.lb)-4.472*dot(w,f),
- tp=-12.146*c.y-2.798*(1-Math.abs(c.y))*dot(w,l),
- ty=-8.92*c.x-1.886*(1-Math.abs(c.x))*dot(w,u);
- const W=cap(add(w,add(add(mul(f,tr),l,tp),u,ty),dt),5.5),axis=unit(W),theta=len(W)*dt;
- let v=s.v,jump=s.jump,age=s.age,held=s.held;
+ const {f,l,u,w}=s,fl=s.flip,flipping=fl&&fl.t<DODGE.time;
+ // While a dodge spins you the stick does nothing, unless you pull against its pitch (a flip cancel).
+ // Pitch stays locked until 0.3 s after the dodge ends. A stall (no spin) keeps air control.
+ let control=true,pitchOK=!(fl&&fl.t<DODGE.time+DODGE.lock),acc=[0,0,0];
+ if(flipping&&(fl.fwd||fl.side)){
+  let scale=1;control=false;
+  if(fl.fwd&&c.y&&Math.sign(c.y)===Math.sign(fl.fwd)){scale=1-Math.min(1,Math.abs(c.y));control=true}
+  acc=add(mul(f,DODGE.roll*fl.side),l,DODGE.pitch*fl.fwd*scale)
+ }
+ if(control){
+  const py=pitchOK?c.y:0;
+  acc=add(acc,add(add(mul(f,36.08*rollIn(c)-4.472*dot(w,f)),l,-12.146*py-2.798*(1-Math.abs(py))*dot(w,l)),u,-8.92*c.x-1.886*(1-Math.abs(c.x))*dot(w,u)))
+ }
+ const W=cap(add(w,acc,dt),5.5),axis=unit(W),theta=len(W)*dt;
+ let v=s.v,jump=s.jump,age=s.age,held=s.held,air=s.air,flip=fl;
  if(s.age!==-2&&c.a&&!s.prevA&&jump<2){
-  if(jump===0){v=add(v,u,292);jump=1;age=0;held=true}
-  else if(age<1.25&&hypot(c.x,c.y)<.5){v=add(v,u,292);jump=2}
+  if(jump===0){v=add(v,u,292);jump=1;age=0;held=true;air=0}
+  else if(air<0||air<DODGE.window){
+   if(isDodge(c)){const d=dodgeDir(c);v=add(v,dodgePush(s,d));flip={t:0,fwd:d[0],side:d[1]}}
+   else v=add(v,u,292);
+   jump=2
+  }
  }
  if(!c.a)held=false;
- if(held&&age<.2)v=add(v,u,1458*dt);
+ const jumping=held&&age<.2;
+ if(jumping)v=add(v,u,1458*dt);
+ else if(age>=0&&air>=0)air+=dt;   // the 1.25 s window runs from the end of the first jump
  if(age>=0)age+=dt;
+ if(flip){
+  flip={...flip,t:flip.t+dt};
+  // The float: from 0.15 s falling speed loses 35% a tick; until 0.21 s any vertical speed does.
+  if(flip.t<=DODGE.time&&flip.t>=DODGE.dampFrom&&(v[2]<0||flip.t<DODGE.dampAll))v=[v[0],v[1],v[2]*(1-DODGE.damp)]
+ }
  v=cap(add(add(v,Z,-650*dt),f,dt*(c.rb?1058:66*(c.rt-c.lt))),2300);
- return {p:add(s.p,v,dt),v,w:W,f:rot(f,axis,theta),l:rot(l,axis,theta),u:rot(u,axis,theta),spin:s.spin+dot(f,W)*dt,age,jump,held,prevA:c.a}
+ return {p:add(s.p,v,dt),v,w:W,f:rot(f,axis,theta),l:rot(l,axis,theta),u:rot(u,axis,theta),spin:s.spin+dot(f,W)*dt,age,jump,held,prevA:c.a,air,flip}
 }
 // Feed forward centripetal acceleration and gravity, then correct position and velocity.
 // Project required angular acceleration into the moving car frame.
@@ -67,6 +122,6 @@ function run(mode,roll=1,angle=0,inputs=null){
  }
  return out
 }
-return {add,mul,dot,cross,unit,len,rot,cap,idle,initial,step,guide,count,run,target,R,H,hz,tau,rate}
+return {add,mul,dot,cross,unit,len,rot,cap,idle,initial,step,guide,count,run,target,R,H,hz,tau,rate,DODGE,isDodge,dodgeDir,dodgePush,flipLeft,flipText}
 })();
 if(typeof module!=='undefined')module.exports=Flight;
