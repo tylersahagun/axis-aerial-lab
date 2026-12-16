@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id),F=Flight;
 const bindings={lb:'Roll left',rb:'Boost',lt:'Reverse',rt:'Gas',X:'Slide',Y:'Toggle',a:'Jump',b:'Roll right'};
+let chaseView=true,ballCam=false,camBlend=0,prevY=false,camSet=Cam.load();
 let mode='orbit',roll=1,angle=0,arr,frame=0,playing=false,closeView=false,recording=false,source,alt=null,notice=null,historyList=[],held={},stick=null,keys={},pad,last=0,begin,startState,liveTime=0;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=x=>x.toFixed(2),down=k=>+!!keys[k];
 const modeButtons=[...document.querySelectorAll('nav button')];
@@ -44,7 +45,8 @@ function view(){
  if($('evidence').open)$('inferred').textContent=Inverse.describe(s,arr[i+1]?.s);
  for(let key in bindings)$('pad'+key).classList.toggle('pressed',c[key]>.1);
  $('ghost').hidden=!alt;
- Paint.field($('field'),arr,i,mode,closeView,alt);
+ if(chaseView)Paint.chase($('field'),arr,i,mode,alt,Cam.pose(arr,i,mode,camSet,camBlend));
+ else Paint.field($('field'),arr,i,mode,closeView,alt);
  Paint.dial($('stick'),arr,i,roll,mode);
  const [title,detail]=notice||Coach.notes(mode,i,arr,roll);
  $('kind').textContent=notice?'MODEL COMPARISON':recording?'PRACTICE':"COACH’S NOTE";
@@ -53,7 +55,8 @@ function view(){
 function ui(){
  $('roll').value=roll;$('angle').value=Math.round(angle*180/Math.PI);
  modeButtons.forEach(b=>b.classList.toggle('active',b.dataset.m===mode));
- $('wide').classList.toggle('active',!closeView);$('closeup').classList.toggle('active',closeView);
+ $('chase').classList.toggle('active',chaseView);$('wide').classList.toggle('active',!chaseView&&!closeView);$('closeup').classList.toggle('active',!chaseView&&closeView);
+ camUI();
  for(let id of ['again','change','time','play','back','next','roll','angle','sample','file','import','export','slow','guide'])$(id).disabled=recording;
  modeButtons.forEach(b=>b.disabled=recording);
  $('roll').disabled=recording||mode==='fast';$('angle').disabled=recording||mode==='fast';
@@ -72,7 +75,29 @@ function demo(m=mode){
 function seek(i){frame=clamp(i,0,arr.length-1);playing=false;notice=alt=null;view()}
 modeButtons.forEach(b=>b.onclick=()=>{if(mode==='fast')$('roll').value='1';demo(b.dataset.m)});
 $('roll').onchange=$('angle').onchange=()=>demo();$('again').onclick=()=>demo();
-$('wide').onclick=()=>{closeView=false;ui()};$('closeup').onclick=()=>{closeView=true;ui()};
+$('wide').onclick=()=>{chaseView=closeView=false;ui()};$('closeup').onclick=()=>{chaseView=false;closeView=true;ui()};$('chase').onclick=()=>{chaseView=true;ui()};
+// Camera settings. Y or the button toggles ball cam; the blend runs in real time at the transition speed.
+const camNames={fov:['Field of view','°',1],distance:['Distance','',10],height:['Height','',10],angle:['Angle','°',1],stiffness:['Stiffness','',.05],swivel:['Swivel speed','',.1],transition:['Transition speed','',.1]};
+for(const [k,[name,unit,step]] of Object.entries(camNames)){
+ const l=document.createElement('label'),inp=document.createElement('input');
+ inp.type='number';inp.id='cam-'+k;inp.step=step;[inp.min,inp.max]=Cam.limits[k];
+ inp.onchange=()=>{const next={...camSet};next[k]=+inp.value;camSet=Cam.clean(next);Cam.save(camSet);ui()};
+ l.append(name+(unit?' ('+unit+')':''),inp);$('camfields').append(l)
+}
+function camUI(){
+ for(const k in camNames)$('cam-'+k).value=camSet[k];
+ const noBall=!Cam.ballFor(mode);
+ $('hitbox').classList.toggle('on',Paint.opts.hitbox);
+ $('camtoggle').hidden=!chaseView;$('camtoggle').disabled=noBall;
+ $('camtoggle').classList.toggle('on',ballCam&&!noBall);
+ $('camtoggle').textContent=noBall?'No ball in this drill':'Ball cam '+(ballCam?'on':'off')+' · Y';
+ $('camsummary').textContent='· FOV '+camSet.fov+' · '+camSet.distance+' / '+camSet.height+' / '+camSet.angle+' · stiffness '+camSet.stiffness
+}
+function toggleCam(){if(!Cam.ballFor(mode))return;ballCam=!ballCam;camUI()}
+$('camtoggle').onclick=toggleCam;
+try{Paint.opts.hitbox=localStorage.getItem('axis-hitbox')==='1'}catch{}
+$('hitbox').onclick=()=>{Paint.opts.hitbox=!Paint.opts.hitbox;try{localStorage.setItem('axis-hitbox',Paint.opts.hitbox?'1':'0')}catch{}ui()};
+$('camreset').onclick=()=>{camSet=Cam.clean(Cam.defaults);Cam.save(camSet);ui()};
 $('time').oninput=e=>seek(+e.target.value);$('next').onclick=()=>seek(Math.floor(frame)+1);$('back').onclick=()=>seek(Math.floor(frame)-1);
 $('play').onclick=()=>{if(frame>=arr.length-1)frame=0;playing=!playing;notice=alt=null;view()};
 $('sample').onclick=()=>{
@@ -131,6 +156,9 @@ function tick(now){
  const dt=Math.min(75,now-last);last=now;
  try{pad=Array.from(navigator.getGamepads?.()||[]).find(x=>x&&x.mapping==='standard')}catch{pad=null}
  const connection=pad?'Pad connected':'Touch / keys';if($('connection').textContent!==connection)$('connection').textContent=connection;
+ const y=read().Y>.5;if(y&&!prevY)toggleCam();prevY=y;
+ const goal=ballCam&&Cam.ballFor(mode)?1:0,moving=camBlend!==goal;
+ if(moving)camBlend=goal>camBlend?Math.min(goal,camBlend+dt/1000*camSet.transition*2.5):Math.max(goal,camBlend-dt/1000*camSet.transition*2.5);
  if(recording){
   let c=read();
   if(now<begin){$('count').textContent=Math.ceil((begin-now)/800);arr[0].c=c;view()}
@@ -144,7 +172,7 @@ function tick(now){
   }
  }else if(playing){
   frame+=dt*.12*+$('slow').value;if(frame>=arr.length-1){playing=false;frame=arr.length-1}view()
- }
+ }else if(moving&&chaseView)view();
  requestAnimationFrame(tick)
 }
 $('evidence').ontoggle=()=>view();

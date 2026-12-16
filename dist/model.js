@@ -16,7 +16,7 @@ function initial(mode,roll=1,angle=0){
  let f=orbit?unit(g.acc):fast?[0,1,0]:unit([0,0.45,1]);
  let l=rot(unit(cross(Z,f)),f,angle),u=cross(f,l);
  let w=orbit?add(mul(f,roll*5),Z,rate):fast?zero:mul(f,roll*5.5);
- return {p:orbit?g.p:[0,0,fast?20:H],v:orbit?g.v:fast?[0,380,0]:[0,240,0],f,l,u,w:cap(w,5.5),spin:0,age:fast?-1:-2,jump:0,held:false,prevA:0};
+ return {p:orbit?g.p:[0,0,fast?17.01:H],v:orbit?g.v:fast?[0,380,0]:[0,240,0],f,l,u,w:cap(w,5.5),spin:0,age:fast?-1:-2,jump:0,held:false,prevA:0};
 }
 function step(s,c){
  const {f,l,u,w}=s;
