@@ -18,7 +18,7 @@ main{width:min(1480px,100% - 2*var(--gap));margin:0 auto;padding-bottom:40px}
 .labhead p.lede{flex-basis:100%;margin:0 0 14px}
 
 /* Controls: square and engraved, like the lessons */
-button,select{background:transparent;border:1.5px solid var(--ink);color:var(--ink);border-radius:2px;font:600 1rem/1 var(--display);text-transform:uppercase;letter-spacing:.05em;padding:10px 14px 9px;cursor:pointer;touch-action:manipulation}
+button,select{background:transparent;border:1.5px solid var(--ink);color:var(--ink);border-radius:2px;font:var(--control-font);text-transform:uppercase;letter-spacing:.06em;padding:var(--control-padding);cursor:pointer;touch-action:manipulation}
 select{appearance:none;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='10' viewBox='0 0 12 10'%3E%3Cpath d='m1 2 5 5 5-5' stroke='%23151515' stroke-width='2' fill='none'/%3E%3C/svg%3E") no-repeat right 11px center;padding-right:32px}
 button:hover,select:hover{background:var(--paper-2)}
 button:disabled,select:disabled{opacity:.45;cursor:not-allowed}
@@ -44,7 +44,7 @@ small{color:var(--ink-2);letter-spacing:.1em;font:600 .85rem/1 var(--display);te
 .world button{background:#09121ee6;color:#e6effa;border-color:#3a4d66}
 .world button:hover{background:#16243a}
 .world button.active{background:var(--yellow);color:var(--ink);border-color:var(--yellow)}
-.switch{gap:0}.switch button{padding:8px 13px 7px}.switch button+button{border-left:0}
+.switch{gap:0}.switch button{font-size:var(--small-size);padding:var(--small-padding)}.switch button+button{border-left:0}
 #camtoggle,#hitbox{padding:8px 12px 7px}
 #camtoggle.on{color:var(--mint);border-color:var(--mint)}
 #hitbox.on{color:#ff7ab6;border-color:#ff7ab6}
@@ -87,7 +87,7 @@ li,dialog p{color:var(--ink-2);margin:0 0 .6rem}
 .camgrid label{display:flex;flex-direction:column;gap:5px;font:600 .9rem/1.2 var(--display);text-transform:uppercase;letter-spacing:.06em;color:var(--ink-2)}
 .camgrid input{background:var(--paper);border:1.5px solid var(--ink);color:var(--ink);border-radius:2px;padding:8px 10px;font:800 1.1rem/1 var(--display)}
 
-@media(max-width:900px){.coach{align-items:start;flex-direction:column}.metrics{bottom:42px}.labels{justify-content:end}.row{gap:6px}button,select{padding:9px 10px}select{padding-right:30px}.pad{padding:13px}.layout{gap:10px}.transport{padding:12px}.chooser{flex-wrap:wrap}#drills button{padding:9px 10px}}
+@media(max-width:900px){.coach{align-items:start;flex-direction:column}.metrics{bottom:42px}.labels{justify-content:end}.row{gap:6px}select{padding:9px 10px}select{padding-right:30px}.pad{padding:13px}.layout{gap:10px}.transport{padding:12px}.chooser{flex-wrap:wrap}#drills button{padding:9px 10px}}
 @media(max-width:730px){
  .layout{display:flex;flex-direction:column}.chooser{margin:10px 0;gap:8px}
  #drills{display:grid;grid-template-columns:1fr 1fr;width:100%}#drills button{border-left:1.5px solid var(--ink)!important;padding:8px 5px}
@@ -104,6 +104,6 @@ li,dialog p{color:var(--ink-2);margin:0 0 .6rem}
 @media(max-width:475px){#connection{display:none}.pad{grid-template-columns:40% 1fr}#buttons button{font-size:.78rem}#buttons{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 /* File pickers in the paper look, and readable line lengths for notes */
 input[type=file]{font:inherit;color:var(--ink-2);max-width:100%}
-input[type=file]::file-selector-button{font:600 .95rem/1 var(--display);text-transform:uppercase;letter-spacing:.06em;background:var(--paper);color:var(--ink);border:1.5px solid var(--ink);border-radius:0;padding:9px 14px;margin-right:10px;cursor:pointer}
+input[type=file]::file-selector-button{font:600 var(--small-size)/1 var(--display);text-transform:uppercase;letter-spacing:.06em;background:var(--paper);color:var(--ink);border:1.5px solid var(--ink);border-radius:2px;padding:var(--small-padding);margin-right:10px;cursor:pointer}
 input[type=file]::file-selector-button:hover{background:var(--ink);color:var(--paper)}
 main>p,.panel .fine{max-width:72ch}

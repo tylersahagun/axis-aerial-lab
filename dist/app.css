@@ -3,6 +3,10 @@
 @font-face{font-family:'Barlow Condensed';font-weight:600;font-style:normal;font-display:swap;src:url(fonts/barlow-condensed-600.woff2) format('woff2')}
 @font-face{font-family:'Barlow Condensed';font-weight:800;font-style:normal;font-display:swap;src:url(fonts/barlow-condensed-800.woff2) format('woff2')}
 :root{
+  --control-font:600 1.08rem/1 var(--display);
+  --control-padding:13px 20px 12px;
+  --small-size:.95rem;
+  --small-padding:8px 12px 7px;
  --paper:#fafaf7;--paper-2:#f1efe8;--ink:#151515;--ink-2:#47463f;--rule:#d5d2c7;--rule-2:#a9a596;
  --yellow:#f0b62a;--yellow-2:#e5a816;--red:#c43a2f;--plate:#0c1523;
  --display:'Barlow Condensed','Bahnschrift','DIN Condensed','Arial Narrow',sans-serif;
@@ -39,11 +43,11 @@ main{flex:1;outline:none}
 .side:hover .gear{background:var(--ink);color:var(--yellow)}
 
 /* Buttons: square, engraved */
-.btn{font:600 1.08rem/1 var(--display);text-transform:uppercase;letter-spacing:.06em;padding:13px 20px 12px;border:1.5px solid var(--ink);border-radius:2px;background:transparent;color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:8px;transition:background .15s,color .15s}
+.btn{font:var(--control-font);text-transform:uppercase;letter-spacing:.06em;padding:var(--control-padding);border:1.5px solid var(--ink);border-radius:2px;background:transparent;color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:8px;transition:background .15s,color .15s}
 .btn.primary{background:var(--ink);color:var(--paper)}
 .btn.primary:hover{background:#2e2d29}
 .btn.ghost:hover,.btn:not(.primary):hover{background:var(--paper-2)}
-.btn.small{font-size:.95rem;padding:8px 12px 7px}
+.btn.small{font-size:var(--small-size);padding:var(--small-padding)}
 .btn[aria-pressed=true]{background:var(--ink);color:var(--paper)}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 select,input{font:inherit;color:inherit}
