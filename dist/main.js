@@ -163,7 +163,8 @@ function tick(now){
  const connection=pad?'Pad connected':'Touch / keys';if($('connection').textContent!==connection)$('connection').textContent=connection;
  const y=read().Y>.5;if(y&&!prevY)toggleCam();prevY=y;
  const goal=ballCam&&Cam.ballFor(mode)?1:0,moving=camBlend!==goal;
- if(moving)camBlend=goal>camBlend?Math.min(goal,camBlend+dt/1000*camSet.transition*2.5):Math.max(goal,camBlend-dt/1000*camSet.transition*2.5);
+ const step=dt/1000/Math.max(Cam.blendTime(camSet.transition),1e-3);
+ if(moving)camBlend=goal>camBlend?Math.min(goal,camBlend+step):Math.max(goal,camBlend-step);
  if(recording){
   let c=read();
   if(now<begin){$('count').textContent=Math.ceil((begin-now)/800);arr[0].c=c;view()}
