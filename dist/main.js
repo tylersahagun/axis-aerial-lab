@@ -31,8 +31,8 @@ function read(){
  return c
 }
 function rail(){
- let {w,h,path,c}=Paint.prepare($('rail'));c.fillStyle='#21354b';c.fillRect(0,0,w,h);
- c.fillStyle='#60d3bc';arr.forEach(({c:a},j)=>{if(a.rb)c.fillRect(w*j/arr.length,0,w/arr.length+.25,h)})
+ let {w,h,path,c}=Paint.prepare($('rail'));c.fillStyle='#d5d2c7';c.fillRect(0,0,w,h);
+ c.fillStyle='#151515';arr.forEach(({c:a},j)=>{if(a.rb)c.fillRect(w*j/arr.length,0,w/arr.length+.25,h)})
 }
 function view(){
  let i=clamp(Math.floor(frame),0,arr.length-1),{s,c}=arr[i];
@@ -50,7 +50,7 @@ function view(){
  else Paint.field($('field'),arr,i,mode,closeView,alt);
  Paint.dial($('stick'),arr,i,roll,mode);
  const [title,detail]=notice||Coach.notes(mode,i,arr,roll);
- $('kind').textContent=notice?'MODEL COMPARISON':recording?'PRACTICE':"COACH’S NOTE";
+ if($('kind'))$('kind').textContent=notice?'MODEL COMPARISON':recording?'PRACTICE':"COACH’S NOTE";
  $('cue').textContent=title;$('description').textContent=detail
 }
 function ui(){
@@ -95,7 +95,7 @@ function camUI(){
  $('hitbox').classList.toggle('on',Paint.opts.hitbox);
  $('camtoggle').hidden=!chaseView;$('camtoggle').disabled=noBall;
  $('camtoggle').classList.toggle('on',ballCam&&!noBall);
- $('camtoggle').textContent=noBall?'No ball in this drill':'Ball cam '+(ballCam?'on':'off')+' · Y';
+ $('camtoggle').textContent=noBall?'No ball in this drill':'Ball cam'+(ballCam?' on':'')+' · Y';
  $('camsummary').textContent='· FOV '+camSet.fov+' · '+camSet.distance+' / '+camSet.height+' / '+camSet.angle+' · stiffness '+camSet.stiffness
 }
 function toggleCam(){if(!Cam.ballFor(mode))return;ballCam=!ballCam;camUI()}

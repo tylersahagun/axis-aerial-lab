@@ -145,7 +145,7 @@ function sessionView(){
  const it=S.items[S.k],l=X.byId[it.lesson],nx=S.items[S.k+1],part=X.cards[l.parts[0]];
  return {title:'Session',cls:'in-session',html:`<div class="session">
  <div class="wrap s-bar"><p class="s-step"><b>${S.k+1}</b> of ${S.items.length} · ${KIND[it.kind]}</p>
-  <p class="s-help"><kbd>Space</kbd> start or pause <kbd>N</kbd> next <kbd>B</kbd> back <kbd>0</kbd>–<kbd>9</kbd> log reps (<kbd>0</kbd> is 10) <kbd>Esc</kbd> end</p></div>
+  <p class="s-help"><span><kbd>Space</kbd> start or pause</span><span><kbd>N</kbd> next</span><span><kbd>B</kbd> back</span><span><kbd>0</kbd>–<kbd>9</kbd> log reps</span><span><kbd>T</kbd> log 10</span><span><kbd>Esc</kbd> end</span></p></div>
  <div class="wrap s-grid">
   <section class="s-left" aria-live="polite">
    <div class="s-name"><span class="s-no">${esc(l.no)}</span><h1>${esc(l.title)}</h1></div>
@@ -171,7 +171,8 @@ function sessionView(){
  },
  keys(e){
   if(e.key===' '){e.preventDefault();toggleClock();return true}
-  if(/^[0-9]$/.test(e.key)){logBlock(e.key==='0'?10:+e.key);return true}
+  if(/^[0-9]$/.test(e.key)){logBlock(+e.key);return true}
+  if(e.key==='t'||e.key==='T'){logBlock(10);return true}
   if(e.key==='n'||e.key==='N'||e.key==='ArrowRight'){goItem(S.k+1);return true}
   if(e.key==='b'||e.key==='B'||e.key==='ArrowLeft'){goItem(S.k-1);return true}
   if(e.key==='Escape'){location.hash='#/session/done';return true}
@@ -217,12 +218,20 @@ function doneView(){
  ${offers.map(r=>{const l=X.byId[r.lesson],n=X.next(l.id);return `<section class="block offer"><h2><span>${esc(l.no)} ${esc(l.title)} is consistent</span></h2>
   <p class="note">Your last three blocks all reached ${l.drill.target} of 10.</p>
   <p class="actions"><button class="btn primary" data-promote="${l.id}" data-move="${store.current===l.id&&n?n.id:''}">${store.current===l.id&&n?`Mark consistent, move on to ${esc(n.no)}`:'Mark consistent'}</button></p></section>`}).join('')}
- <p class="actions"><a class="btn" href="#/today">Back to today</a><button class="btn ghost" id="again">New session</button></p>
+ ${nextLine()}
+ <p class="actions"><a class="btn${offers.length?' ghost':' primary'}" href="#/today">Back to today</a><button class="btn ghost" id="again">New session</button></p>
  </div>`,
  after(){
   $$('[data-promote]').forEach(b=>b.onclick=()=>{store.stages[b.dataset.promote]='consistent';if(b.dataset.move)store.current=b.dataset.move;save();route()});
   $('#again').onclick=()=>{newSession();location.hash='#/session'}
  }}
+}
+// What it takes to move on from the current step: blocks in a row at the target.
+function nextLine(){
+ const l=X.byId[store.current];if(!l||['consistent','matches'].includes(stageOf(l.id)))return '';
+ const t=l.drill.target||8,ns=store.log.filter(b=>b.l===l.id).map(b=>b.n);let run=0;for(let k=ns.length-1;k>=0&&ns[k]>=t;k--)run++;
+ const left=Math.max(0,3-run);
+ return left?`<p class="next">Next session: ${esc(l.no)} ${esc(l.title)}. ${left} more ${left===1?'block':'blocks'} in a row at ${t} of 10 to move on.</p>`:''
 }
 const prettyDate=k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})};
 
@@ -271,9 +280,9 @@ function lesson(id,partId){
     <span class="verdict v-${r.verdict}"><i aria-hidden="true"></i>${VERDICT[r.verdict]}</span>
     <div><p class="said">${said(r)}</p><p class="says">${esc(r.says)}</p></div>
     ${c.demo?`<button class="btn small ghost" data-watch="${c.id}">Watch</button>`:'<span></span>'}</div>`}).join('')}</div></section>`:''}
-  <nav class="pager" aria-label="Lessons">${p?`<a href="#/lesson/${p.id}" rel="prev"><span>Previous</span>${esc(p.no)} ${esc(p.title)}</a>`:'<span></span>'}
-   <a href="#/path" class="up"><span>${esc(ph.title)}</span>All steps</a>
-   ${n?`<a href="#/lesson/${n.id}" rel="next"><span>Next</span>${esc(n.no)} ${esc(n.title)}</a>`:'<span></span>'}</nav>
+  <nav class="pager" aria-label="Lessons">${p?`<a href="#/lesson/${p.id}" rel="prev">← ${esc(p.no)} ${esc(p.title)}</a>`:'<span></span>'}
+   <a href="#/path" class="up">All steps</a>
+   ${n?`<a href="#/lesson/${n.id}" rel="next">${esc(n.no)} ${esc(n.title)} →</a>`:'<span></span>'}</nav>
  </div></article>`,
  after(){
   wirePlayer();show(part,$('#score'));

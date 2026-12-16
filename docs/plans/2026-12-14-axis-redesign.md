@@ -74,3 +74,25 @@ Each PR ships with tests for the new logic, a desktop and side-monitor screensho
 ## Open, decided while building
 - **Counting reps hands-free.** Browsers may not pass the controller to a page that isn't focused. If not, one click per block.
 - **Ex 2a–2c and Ex 5 demos.** These need new patterns: 2a, 2b and 2c are variants of up/down; Ex 5 plays at your practice speed.
+
+## What was built (PRs #8–#10)
+Direction picked on the decision page: **The Method Book** (Schirmer-yellow cover, page white, engraving black, metronome red for "now", Barlow Condensed).
+
+| PR | Branch | What it adds |
+|---|---|---|
+| #8 | `redesign-shell` | Today, Path and Lesson views in one page; first-run setup; right air roll mirrors scores and words; the input score; old Skills links redirect to lessons; the old Lab moves to `lab.html` |
+| #9 | `redesign-session` | The session view for a second screen: timer, auto-advancing warm-up with a tone, number keys log reps, the summary offers "consistent, move on"; progress download and load |
+| #10 | `redesign-lab` | Lab, Resets and Clips pages share the top bar and the paper-and-ink look; flight plates stay dark |
+
+- **The score** is drawn from the demo's own frames, so it can't drift from what the model flies. Air roll patterns count in revolutions (one bar each, beat 1 = hood facing you); dodges, dribbles and resets count in seconds.
+- **Changes in the plan:**
+  - Today is in #8, not #9, so the shell has a home from the start.
+  - Calibrate (exercise 5) got its own demo, with Losfeld's "skip it" in the goal.
+  - Exercise 2 has three new demos (tap, half, whole). They are flown vertically with boost held for half of each revolution, so they stay in the room.
+- **Session plan:** a 10-minute warm-up, then 15 minutes on the current step, then 5 minutes on the side track. Past phase 1, five of the six required exercises rotate through the warm-up each day.
+- **Consistent:** three blocks in a row at 8 of 10 or better.
+- **Card text:** four cards that said "from your note" now say "a common tip", because the app is for anyone.
+- **Not done:**
+  - No "Try it with your controller" inside a lesson; the Lab still has it.
+  - Reps aren't counted hands-free.
+  - The font's full license text isn't bundled yet; `dist/fonts/README.md` links to it.
