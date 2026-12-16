@@ -1,5 +1,6 @@
 'use strict';
 const el=id=>document.getElementById(id),{add,mul,dot,cross,unit,cap,len}=Flight;
+document.addEventListener("visibilitychange",()=>prev=0);
 let tick=59,playing=false,prev=0;
 for(let j=0;j<2;j++){
  let panel=document.createElement('section');panel.className='panel case';
@@ -24,8 +25,8 @@ function draw(panel,key,i){
  const focus=mul(add(cases.pop[i].p,cases.pop[i].ball),.5);
  const scale=Math.min(w/Math.max(350,Math.abs(dot(add(cases.pop[i].p,cases.pop[i].ball,-1),right))+240),h/Math.max(335,Math.abs(dot(add(cases.pop[i].p,cases.pop[i].ball,-1),up))+225));
  function project(p){const d=add(p,focus,-1);return [w/2+scale*dot(d,right),h/2-scale*dot(d,up),dot(d,eye)]}
- const car={p:s.p,f:s.axes[0],l:s.axes[1],u:s.axes[2]};
- const [x,y,z]=project(s.ball),r=91.25*scale;
+ const car={ball:{p:s.ball},p:s.p,f:s.axes[0],l:s.axes[1],u:s.axes[2]};
+ const [x,y,z]=project(s.ball),r=Cam.ballRadius*scale;
  const mid=project(s.p);
  for(let t=-20;t<=20;t++){
   let dx=mid[0]+t*scale*50,dy=mid[1]+t*scale*50;
@@ -33,20 +34,7 @@ function draw(panel,key,i){
  }
  c.setLineDash([4,5]);path([[mid[0],0],[mid[0],h]],'#7eeaca96',1.4);c.setLineDash([]);
  path(run.slice(Math.max(i-24,0),i+1).map(f=>project(f.ball)),'#ffbc6190',3);
- function ball(){
-  const g=c.createRadialGradient(x-r*.32,y-r*.52,1,x,y,r);
-  g.addColorStop(0,'#fff7e0');g.addColorStop(.6,'#ffcc7d');g.addColorStop(1,'#bb702d');
-  circ(x,y,r,g);c.save();c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.clip();
-  for(let j=0;j<6;j++){
-   let pts=[];
-   for(let k=0;k<5;k++){
-    let a=k*Math.PI*.4+j*.22;
-    pts.push([x+r*((j<5?.94:0)*Math.sin(j*1.257)+.33*Math.sin(a)),y+r*((j<5?.94:0)*Math.cos(j*1.257)+.33*Math.cos(a))])
-   }
-   path(pts,'#67412e9c',1,true)
-  }
-  c.restore()
- }
+ function ball(){Paint.sphere(ctx,x,y,r)}
  if(z<mid[2])ball();
  Paint.vehicle(ctx,car,project,1,false);
  if(z>=mid[2])ball();
@@ -65,7 +53,7 @@ el('play').onclick=()=>{if(tick>=132)tick=0;playing=!playing;prev=performance.no
 el('scrub').oninput=e=>seek(+e.target.value);el('step').onclick=()=>seek(tick+1);el('back').onclick=()=>seek(tick-1);
 el('variant').onchange=el('camera').onchange=window.onresize=render;
 function animate(now){
- if(playing){tick=Math.min(132,tick+Math.max(0,Math.min(100,now-prev))*.12*+el('rate').value);if(tick===132)playing=false;render()}
+ if(playing){tick=Math.min(132,tick+Math.max(0,document.hidden||!prev?0:now-prev)*.12*+el('rate').value);if(tick===132)playing=false;render()}
  prev=now;requestAnimationFrame(animate)
 }
 render();requestAnimationFrame(animate)

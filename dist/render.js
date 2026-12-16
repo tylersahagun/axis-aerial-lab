@@ -22,10 +22,14 @@ function drawRings(line){
 }
 function vehicle(ctx,s,project,scale,boost){
  const {path,c}=ctx,pt=v=>project(Car.toWorld(s,v,scale));
- if(boost)for(let side of [-1,1]){
+ if(boost||s.boostTicks>0&&s.boostTicks<12)for(let side of [-1,1]){
   c.shadowBlur=12;c.shadowColor=gold;
-  path([[-45,side*13,18],[-132,side*10,12],[-45,side*13,6]].map(pt),'#ff9539',1,true);
-  path([[-45,side*13,16],[-105,side*11,12],[-45,side*13,8]].map(pt),'#fff4ad',1,true);c.shadowBlur=0
+  for(const [r,tail,color] of [[6,-132,'#ff9539'],[4,-105,'#fff4ad']]){
+   for(const [dy,dz] of [[r,0],[0,r]]){
+    path([[-45,side*13+dy,13+dz],[tail,side*10,12],[-45,side*13-dy,13-dz]].map(pt),color,1,true)
+   }
+  }
+  c.shadowBlur=0
  }
  const faces=[...Car.mesh,...Car.wheelFaces(s)].map(([v,col])=>{const points=v.map(pt);return [points,col,points.reduce((t,p)=>t+p[2],0)/points.length]});
  for(let [pts,col] of faces.sort((a,b)=>a[2]-b[2])){path(pts,col,1,true);path([...pts,pts[0]],'#08142370',.55)}
@@ -123,7 +127,11 @@ function chase(el,arr,i,mode,alt,cam){
  if(cam.ball){
   const q=toCam(cam.ball);
   poly(arc(cam.ball[0],cam.ball[1],Cam.ballRadius*.85,24).map(p=>[...p,0]),'#050b164f');
-  if(q[2]>near+Cam.ballRadius)items.push([q[2],()=>{const [bx,by]=screen(q);sphere(ctx,bx,by,Cam.ballRadius*focal/q[2])}])
+  if(q[2]>near+Cam.ballRadius)items.push([q[2],()=>{// Perspective silhouette of a sphere, including off-axis elongation.
+   const [x,y,z]=q,r=Cam.ballRadius,d=z*z-r*r,minor=focal*r/Math.sqrt(d);
+   c.save();c.translate(w/2+focal*x*z/d,h/2-focal*y*z/d);
+   c.rotate(Math.atan2(-y,x));c.scale(Math.sqrt(1+(x*x+y*y)/d),1);
+   sphere(ctx,0,0,minor);c.restore()}])
  }
  for(const [,draw] of items.sort((a,b)=>b[0]-a[0]))draw();
  if(opts.meter)meter(ctx,w-46,meterY(w,h),22,Cam.phase(s,cam.u,mul(cam.f,-1)))
@@ -131,8 +139,8 @@ function chase(el,arr,i,mode,alt,cam){
 function field(el,arr,i,mode,close,alt){
  const ctx=prepare(el),{c,w,h,path,circ,label}=ctx,{s,c:input}=arr[i];
  const orb=mode==='orbit',free=mode==='free',focus=close?s.p:free?[0,0,500]:orb?[0,0,350]:[0,mode==='clock'?600:430,400];
- const zoom=close?Math.min(w/710,h/600):free?Math.min(w/9600,h/7400):Math.min(w/(orb?3600:2650),h/(orb?3150:2530));
- const eye=unit(close?[.12,-1,.22]:orb||free?[.46,-1,.78]:[.9,-1,.47]),right=unit(cross([0,0,1],eye)),up=cross(eye,right);
+ const zoom=close?Math.min(w/405,h/340):free?Math.min(w/9600,h/7400):Math.min(w/(orb?3600:2650),h/(orb?3150:2530));
+ const eye=unit(close?(mode==='fast'?[1,0,0]:[.12,-1,.22]):orb||free?[.46,-1,.78]:[.9,-1,.47]),right=unit(cross([0,0,1],eye)),up=cross(eye,right);
  function project(v){let q=add(v,focus,-1);return [w/2+dot(q,right)*zoom,h*.508-dot(q,up)*zoom,dot(q,eye)]}
  const line=(pts,col,weight=1)=>path(pts.map(project),col,weight);
  drawArena(line,(pts,col)=>path(pts.map(project),col,1,true),false);drawRings(line);
@@ -150,7 +158,7 @@ function field(el,arr,i,mode,close,alt){
   c.shadowColor=mint;c.shadowBlur=8;line(arr.slice(Math.max(0,i-260),i+1).map(x=>x.s.p),mint,3);c.shadowBlur=0
  }
  if(alt){const pts=alt.map(x=>x.s.p);line(pts,purple,3);let [x,y]=project(pts.at(-1));circ(x,y,5,purple)}
- let P=project(s.p),size=close?1.64:Math.min(5, .75/zoom);
+ let P=project(s.p),size=1;
  let ground=[s.p[0],s.p[1],0];c.setLineDash([3,5]);line([s.p,ground],'#a1dcd99e',1.25);c.setLineDash([]);
  line(arc(...ground.slice(0,2),68).map(p=>[...p,0]),'#75ddc6',1.5);
  function arrow(dir,col,pixels){
@@ -183,5 +191,5 @@ function dial(el,arr,i,roll,mode){
  c.globalAlpha=1;let {x:a,y:b}=arr[i].c;let p=pos(a,b);
  path([[x,y],p],mint,2);circ(...p,9,mint);circ(...p,4,'#0c2831')
 }
-return {field,chase,dial,prepare,vehicle,opts,meter}
+return {sphere,field,chase,dial,prepare,vehicle,opts,meter}
 })();

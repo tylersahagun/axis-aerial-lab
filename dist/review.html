@@ -14,7 +14,7 @@ video{display:block;width:100%;max-height:60vh;background:black;min-height:230px
 <p>Open a local Free Play recording. For the input overlay, load a matching Dell pad log. Pause at the first isolated jump, then align it with the first A press. Pause at the last isolated jump to check alignment again. Both files stay on this device.</p>
 <div class="row spread"><label>Video <input id="clip" type="file" accept="video/*"></label><label>Pad JSON <input id="logfile" type="file" accept=".json"></label></div>
 <div class="layout"><section class="panel"><video playsinline controls id="video"></video><input type="range" min="0" value="0" max="1" step=".001" id="scrub" aria-label="Video time">
-<div class="row"><button id="prev">−33 ms</button><button id="next">+33 ms</button><select id="rate" aria-label="Clip speed"><option value=".1">0.1×</option><option value=".25" selected>0.25×</option><option value=".5">0.5×</option><option value="1">1×</option></select><output id="stamp"></output></div>
+<div class="row"><button id="prev">−33 ms</button><button id="next">+33 ms</button><select id="rate" aria-label="Clip speed"><option value="1">100%</option><option value="0.9">90%</option><option value="0.8">80%</option><option value="0.75">75%</option><option value="0.7">70%</option><option value="0.6">60%</option><option value="0.5">50%</option><option value="0.4">40%</option><option value="0.3">30%</option><option value="0.25">25%</option><option value="0.2">20%</option><option value="0.1">10%</option><option value="0.05">5%</option></select><button id="crawl" hidden>Play slowly</button><output id="stamp"></output></div>
 <p id="log">Waiting for pad log</p><div class="row"><button id="sync" disabled>Align first A here</button><button id="last" disabled>Check last A here</button><label>Offset in seconds <input type="number" id="offset" step=".01" value="0"></label></div>
 <p id="check" aria-live="polite"></p><p class="fine">Pad time equals video time plus offset. Timing is approximate. The overlay shows the last observed sample. A console clip by itself only shows the video.</p></section>
 <section class="panel pad" style="display:flex"><div class="row spread"><h2>Left stick</h2><strong id="pos">Unknown</strong></div><canvas id="stick"></canvas><div id="buttons"></div><p id="summary"></p></section></div>
@@ -26,11 +26,35 @@ let data=[],jump=-1,lastJump=-1,url;
 const buttons={lb:'Roll left',rb:'Boost',lt:'Reverse',rt:'Gas',X:'Slide',Y:'Toggle',a:'Jump',b:'Roll right'};
 for(let k in buttons){let b=document.createElement('button');b.id='btn'+k;b.innerHTML='<b>'+k.toUpperCase()+'</b>'+buttons[k];b.tabIndex=-1;b.style.pointerEvents='none';el('buttons').append(b)}
 el('clip').onchange=e=>{if(!e.target.files[0])return;if(url)URL.revokeObjectURL(url);v.src=url=URL.createObjectURL(e.target.files[0]);offset.value=0;el('check').textContent=''};
-v.onloadedmetadata=()=>{scrub.max=v.duration;v.playbackRate=+el('rate').value;refresh()};
+v.onloadedmetadata=()=>{scrub.max=v.duration;setSpeed();refresh()};
 v.onerror=()=>el('stamp').textContent='Unsupported clip. Try an H.264 MP4.';
-el('rate').onchange=e=>v.playbackRate=+e.target.value;
-scrub.oninput=()=>{v.pause();v.currentTime=+scrub.value};
-for(let [k,t] of [['prev',-1/30],['next',1/30]])el(k).onclick=()=>{v.pause();v.currentTime=Math.max(0,v.currentTime+t)};
+// Use seeks when the browser refuses a low native playback rate.
+const crawl=el('crawl');
+let seekingSlow=false;
+function stopSlow(){seekingSlow=false;crawl.textContent='Play slowly'}
+function setSpeed(){
+ stopSlow();
+ const rate=+el('rate').value;
+ try{v.playbackRate=rate;crawl.hidden=true;v.controls=true}
+ catch{v.pause();v.controls=false;crawl.hidden=false}
+}
+el('rate').onchange=setSpeed;
+crawl.onclick=()=>{
+ if(seekingSlow)return stopSlow();
+ if(!Number.isFinite(v.duration))return;
+ seekingSlow=true;crawl.textContent='Pause';
+ const base=v.currentTime>=v.duration?0:v.currentTime,start=performance.now();
+ function seek(now){
+  if(!seekingSlow)return;
+  const t=base+(now-start)*.001*+el('rate').value;
+  if(t>=v.duration){v.currentTime=v.duration;return stopSlow()}
+  if(!v.seeking)v.currentTime=t;
+  requestAnimationFrame(seek)
+ }
+ requestAnimationFrame(seek)
+};
+scrub.oninput=()=>{stopSlow();v.pause();v.currentTime=+scrub.value};
+for(let [k,t] of [['prev',-1/30],['next',1/30]])el(k).onclick=()=>{stopSlow();v.pause();v.currentTime=Math.max(0,v.currentTime+t)};
 el('logfile').onchange=async e=>{
  let file=e.target.files[0];if(!file)return;
  data=[];jump=lastJump=-1;offset.value=0;el('check').textContent='';

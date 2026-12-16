@@ -3,7 +3,7 @@
 const Inverse=(()=>{
  const {add, dot, mul, len, step, hz, idle}=Flight;
  function solve(s,next){
-  const capped=len(next)>=5.5-1e-8;
+  const T=Flight.tuning(s),capped=len(next)>=5.5-1e-8;
   if(len(next)>5.500001)return {status:'outside',solutions:[]};
   const solutions=[];
   function candidates(torque,w,k,d){
@@ -17,15 +17,15 @@ const Inverse=(()=>{
   }
   for(const roll of [-1,0,1]){
    const spin=dot(s.w,s.f),endSpin=dot(next,s.f);
-   const expected=spin+(-36.08*roll-4.472*spin)/hz;
+   const expected=spin+(-T.roll*roll-T.dr*spin)/hz;
    if(!capped&&Math.abs(expected-endSpin)>1e-7)continue;
    // Rescaling after clipping preserves direction. For a known digital
    // roll command, the forward component fixes the missing magnitude.
    const factor=capped&&Math.abs(endSpin)>1e-8?expected/endSpin:1;
    if(factor<1-1e-7)continue;
    const torque=mul(add(mul(next,factor),s.w,-1),hz);
-   const xs=candidates(dot(torque,s.u),dot(s.w,s.u),8.92,1.886);
-   const ys=candidates(dot(torque,s.l),dot(s.w,s.l),12.146,2.798);
+   const xs=candidates(dot(torque,s.u),dot(s.w,s.u),T.yaw,T.dy);
+   const ys=candidates(dot(torque,s.l),dot(s.w,s.l),T.pitch,T.dp);
    for(const x of xs)for(const y of ys){
     const c={...idle(),x,y,lb:+(roll>0),b:+(roll<0)};
     if(len(add(step(s,c).w,next,-1))<1e-6)solutions.push(c)

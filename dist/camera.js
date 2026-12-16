@@ -8,7 +8,7 @@
 // - On the ground it looks along the car's forward direction, tilted by the angle setting.
 // - Height raises the point the camera looks at. The camera sits that point minus the view times distance.
 // - Stiffness adds distance at speed and removes the focus lag. Swivel speed is the right stick's
-//   free look only, which this trainer doesn't model. In the air the camera keeps world up.
+//   temporary swivel. The response curve below is an estimate. In the air the camera keeps world up.
 const Cam=(()=>{
 const F=typeof Flight!=='undefined'?Flight:require('./model.js'),A=typeof Arena!=='undefined'?Arena:require('./arena.js');
 const {add,mul,dot,cross,unit,len}=F,Z=[0,0,1],dt=1/F.hz;
@@ -82,13 +82,25 @@ function track(arr,i,s){
 // Only the trainer's orbit, clock and single-input drills have a ball.
 const ballFor=mode=>['orbit','clock','tap','free'].includes(mode)?ball:null;
 // blend 0 is car cam, 1 is ball cam.
-function pose(arr,i,mode,settings,blend=0){
+const profile={demoTime:0,invertSwivel:false,spawnTransition:.1,spawnChangeTransition:.1,freeLook:false,shake:false};
+function swivel(prev,axes,seconds,speed){
+ return prev.map((v,k)=>{
+  const a=axes?.[k+2]||0,goal=Math.sign(a)*clamp((Math.abs(a)-.12)/.88,0,1);
+  return v+clamp(goal-v,-speed*seconds,speed*seconds)
+ })
+}
+function pose(arr,i,mode,settings,blend=0,look=[0,0]){
  const s=clean(settings),t=track(arr,i,s),{p}=arr[i].s,target=arr[i].s.ball?arr[i].s.ball.p:ballFor(mode);
  let D=t.dir,right=t.right;
  if(target&&blend>0){
   const b=unit(add(target,p,-1)),mix=add(mul(D,1-blend),b,blend);
   D=len(mix)>1e-3?unit(mix):b;
   const r=cross(D,Z);right=len(r)>.05?unit(r):unit(add(right,D,-dot(right,D)))
+ }
+ if(look[0]||look[1]){
+  const yaw=-look[0]*Math.PI;
+  right=F.rot(right,Z,yaw);
+  D=F.rot(F.rot(D,Z,yaw),right,-look[1]*Math.PI/3)
  }
  const up=cross(right,D);
  let pos=add(t.focus,D,-t.dist);
@@ -107,6 +119,6 @@ function phase(s,up,back){
  const a=Math.atan2(dot(cross(ref,s.u),s.f),dot(ref,s.u));
  return ((-a/tau)%1+1)%1
 }
-return {defaults,limits,clean,load,save,pose,track,blendTime,ball,ballRadius,ballFor,phase}
+return {profile,swivel,defaults,limits,clean,load,save,pose,track,blendTime,ball,ballRadius,ballFor,phase}
 })();
 if(typeof module!=='undefined')module.exports=Cam;
