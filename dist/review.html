@@ -11,14 +11,14 @@ video{display:block;width:100%;max-height:60vh;background:black;min-height:230px
  <nav class="labtabs" aria-label="Lab tools"><a href="lab.html">Drills and Freeplay</a><a href="ball.html">Ball spin</a><a href="reset.html">Reset comparison</a><a href="review.html" aria-current="page">Clip review</a></nav>
 </div></div>
 <main id="main" tabindex="-1"><h2 style="margin:24px 0 8px">Pair a clip with controller inputs</h2>
-<p>Open a local Free Play recording. For the input overlay, load a matching Dell pad log. Pause at the first isolated jump, then align it with the first A press. Pause at the last isolated jump to check alignment again. Both files stay on this device.</p>
+<p>Open a local Free Play recording. For the input overlay, load a matching pad log from your PC. Pause at the first isolated jump, then align it with the first A press. Pause at the last isolated jump to check alignment again. Both files stay on this device.</p>
 <div class="row spread"><label>Video <input id="clip" type="file" accept="video/*"></label><label>Pad JSON <input id="logfile" type="file" accept=".json"></label></div>
 <div class="layout"><section class="panel"><video playsinline controls id="video"></video><input type="range" min="0" value="0" max="1" step=".001" id="scrub" aria-label="Video time">
 <div class="row"><button id="prev">−33 ms</button><button id="next">+33 ms</button><select id="rate" aria-label="Clip speed"><option value="1">100%</option><option value="0.9">90%</option><option value="0.8">80%</option><option value="0.75">75%</option><option value="0.7">70%</option><option value="0.6">60%</option><option value="0.5">50%</option><option value="0.4">40%</option><option value="0.3">30%</option><option value="0.25">25%</option><option value="0.2">20%</option><option value="0.1">10%</option><option value="0.05">5%</option></select><button id="crawl" hidden>Play slowly</button><output id="stamp"></output></div>
 <p id="log">Waiting for pad log</p><div class="row"><button id="sync" disabled>Align first A here</button><button id="last" disabled>Check last A here</button><label>Offset in seconds <input type="number" id="offset" step=".01" value="0"></label></div>
 <p id="check" aria-live="polite"></p><p class="fine">Pad time equals video time plus offset. Timing is approximate. The overlay shows the last observed sample. A console clip by itself only shows the video.</p></section>
 <section class="panel pad" style="display:flex"><div class="row spread"><h2>Left stick</h2><strong id="pos">Unknown</strong></div><canvas id="stick"></canvas><div id="buttons"></div><p id="summary"></p></section></div>
-<section class="panel" style="margin-top:16px;padding:18px 20px"><h2>Recording from Xbox Remote Play</h2><p style="max-width:72ch">For Xbox Remote Play, connect the controller to the Dell and check that it controls the console through the stream. Record the stream locally. In the <a href="https://github.com/tylersahagun/axis-aerial-lab">repo</a>, run <code>py tools/record_pad.py --seconds 45 --csv</code>. Make an isolated jump at each end of the take. Confirm that both jumps were detected. Remote Play pairing remains experimental. Polls measure the PC pad state. Stream delay can vary. An Xbox clip works for visual review on its own. A separate attempt cannot restore its stick positions.</p></section></main>
+<section class="panel" style="margin-top:16px;padding:18px 20px"><h2>Recording from Xbox Remote Play</h2><p style="max-width:72ch">For Xbox Remote Play, connect the controller to your Windows PC and check that it controls the console through the stream. Record the stream locally. In the <a href="https://github.com/tylersahagun/axis-aerial-lab">repo</a>, run <code>py tools/record_pad.py --seconds 45 --csv</code>. Make an isolated jump at each end of the take. Confirm that both jumps were detected. Remote Play pairing remains experimental. Polls measure the PC pad state. Stream delay can vary. An Xbox clip works for visual review on its own. A separate attempt cannot restore its stick positions.</p></section></main>
 <script src="model.js"></script><script src="coach.js"></script><script src="surface.js"></script><script src="render.js"></script>
 <script>
 const el=id=>document.getElementById(id),v=el('video'),offset=el('offset'),scrub=el('scrub');
@@ -75,7 +75,7 @@ el('logfile').onchange=async e=>{
  jump=marks[0]??-1;lastJump=marks.at(-1)??-1;
  const span=prev-data[0].t,hz=span>0?(data.length-1)/span:0;
  el('log').textContent=hz.toFixed(1)+' polls/s · '+(maxGap*1000).toFixed(1)+' ms longest gap · '+marks.length+' A presses'+(data[0].packet==null?'':' · '+changes+' packet changes')+'. '+(marks.length<2?'Include a jump at each end. ':'')+(hz<120?'Below 120 polls/s. ':'')+(maxGap>.025?'Inspect gaps before judging timing.':'');
- }catch{el('log').textContent='Choose a Dell axis-pad-1 log.'}refresh()
+ }catch{el('log').textContent='Choose an axis-pad-1 log.'}refresh()
 };
 el('sync').onclick=()=>{el('check').textContent='First marker aligned. Now pause at the last isolated jump.';offset.value=(data[jump].t-v.currentTime).toFixed(4);refresh()};
 el('last').onclick=()=>{
