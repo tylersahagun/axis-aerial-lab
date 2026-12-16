@@ -58,7 +58,7 @@ function guide(s,i,mode,roll=1){
  [c.x,c.y]=cap([raw(u,0,8.92,1.886),raw(l,0,12.146,2.798)],1);
  c.rb=+(i%24<Math.round(24*len(desired)/1058));return c
 }
-const count=mode=>({orbit:1200,clock:274,tap:185,fast:141}[mode]);
+const count=mode=>({orbit:1200,clock:274,tap:185,fast:141,free:7200}[mode]);
 function run(mode,roll=1,angle=0,inputs=null){
  let s=initial(mode,roll,angle),out=[];
  for(let i=0;i<(inputs?inputs.length:count(mode));i++){

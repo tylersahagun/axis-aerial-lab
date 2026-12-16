@@ -105,6 +105,67 @@ function forward(pattern,seconds=3){
  for(let i=0;i<seconds*hz;i++)s=step(s,pattern(s,i));
  return dot(add(s.p,p0,-1),f0)
 }
+// World-model runs (floor, walls, ball). Loaded lazily so the flight-only checks need nothing else.
+const Wd=()=>typeof World!=='undefined'?World:require('./world.js');
+const Cm=()=>typeof Cam!=='undefined'?Cam:require('./camera.js');
+const Zup=[0,0,1],clamp1=x=>Math.max(-1,Math.min(1,x));
+// Revolution phase against a chase camera looking along the nose.
+const screenPhase=s=>Cm().phase(s,cross(unit(cross(s.f,Zup)),s.f),mul(s.f,-1));
+// Drive up a side wall, jump at `jumpAt`, tornado until beat 1, then an oval clock.
+// The revolution is counted from the roll itself after the jump (as Losfeld counts it), starting
+// from where the roof points on screen at the jump. The screen reference flips when the nose
+// passes straight up, so it is not used after the jump.
+const wallPhase=(s,j)=>j.ph+(j.spin-s.spin)/tau;
+function wallExit(side=1,jumpAt=550){
+ const W=Wd();let stage='drive',jumpTick=0,j=null;
+ const f=W.run(W.initial({car:[side*2600,-1800,W.REST],heading:[side,.35,0],speed:1300,ball:W.ballAt([-side*3000,3000,W.BALL.r+1.9])}),(s,i)=>{
+  const c={...idle(),rb:1,rt:1};
+  if(stage==='drive'){
+   if(s.ground&&s.u[2]<.3){const up=unit(add(Zup,s.u,-dot(Zup,s.u))),err=Math.atan2(dot(up,s.l),dot(up,s.f));c.x=clamp1(-2.5*err);if(s.p[2]>jumpAt){stage='jump';jumpTick=i}}
+   return c
+  }
+  c.lb=1;
+  if(stage==='jump'){if(!j)j={ph:screenPhase(s),spin:s.spin,i};c.a=+(i-jumpTick<14);if(!c.a&&!s.ground)stage='tornado';c.x=1;return c}
+  const ph=wallPhase(s,j);
+  if(stage==='tornado'){if(ph>=1)stage='clock';else{c.x=1;return c}}
+  const a=(ph%1)*tau;c.x=Math.cos(a);c.y=.8*Math.sin(a);return c
+ },Math.round(hz*3.2));
+ f.jump=j;return f
+}
+// The ball rolls into the right wall; follow it up, jump as it comes off, fly at it with LB held.
+function wallTouch(){
+ const W=Wd();let stage='chase',jumped=0;
+ return W.run(W.initial({car:[1000,-1500,W.REST],heading:[1,.5,0],speed:900,ball:W.ballAt([2200,-600,W.BALL.r+1.9],[2100,500,0])}),(s,i)=>{
+  const b=s.ball,c={...idle(),rt:1},aim=add(b.p,b.v,.1);
+  if(stage==='chase'){
+   const d=add(aim,s.p,-1),err=Math.atan2(dot(d,s.l),dot(d,s.f));
+   c.x=clamp1(-3*err);c.rb=+(Math.abs(err)<.3);
+   if(s.ground&&b.p[2]>300&&b.v[2]<200&&Math.hypot(d[0],d[1])<900){stage='jump';jumped=i}
+   return c
+  }
+  if(stage==='jump'&&i-jumped<14){c.a=1;c.y=1;return c}
+  stage='fly';return {...pilot([add(b.p,b.v,.15)],{cruise:1500,reach:0})(s,i),lb:1}
+ },hz*4)
+}
+// Ground speed: gas from rest, then boost, then let go, then brake.
+function groundSpeed(){
+ const W=Wd();
+ return W.run(W.initial({car:[0,-4600,W.REST],ball:W.ballAt([3000,3000,W.BALL.r+1.9])}),(s,i)=>{
+  const t=i/hz;return {...idle(),rt:+(t<2.4),rb:+(t>=1.2&&t<2.4),lt:+(t>=3.2)}
+ },hz*4.4)
+}
+// Full lock at a steady speed: the circle you drive.
+function circle(speed){
+ const W=Wd();
+ return W.run(W.initial({car:[0,-1500,W.REST],speed,ball:W.ballAt([3000,3000,W.BALL.r+1.9])}),s=>{
+  const vf=dot(s.v,s.f);return {...idle(),x:1,rt:vf<speed?1:0,lt:0}
+ },hz*3)
+}
+const worldDemos={wallExit:()=>wallExit(1),wallTouch,groundSpeed,circle:()=>circle(1000)};
+function radius(frames){
+ const pts=frames.slice(-240).map(f=>f.s.p),cx=pts.reduce((a,p)=>a+p[0],0)/pts.length,cy=pts.reduce((a,p)=>a+p[1],0)/pts.length;
+ return pts.reduce((a,p)=>a+Math.hypot(p[0]-cx,p[1]-cy),0)/pts.length
+}
 const r0=n=>Math.round(n),side=x=>Math.abs(r0(x))+'° '+(x<0?'left':'right'),vert=y=>Math.abs(r0(y))+'° '+(y<0?'down':'up');
 const grade=(ok,partly)=>ok?'agree':partly?'partly':'disagree';
 // Each check states the claim, measures it in the model and grades it.
@@ -169,8 +230,20 @@ const checks={
   for(let i=0;i<hz*3;i++)s=step(s,patterns.slowDown(s,i));
   return {verdict:grade(len(s.v)<1100,len(s.v)<1500),says:`From 1500 uu/s: one reverse clock, then boost for the rest of 3 s. Speed ends at ${r0(len(s.v))} uu/s and the travel line has turned ${r0(deg(Math.acos(dot(unit(v0),unit(s.v)))))}°.`}}},
  wall:{claim:'With left air roll the right wall lands you at 25% of the revolution, the left wall at 75%.',run(){
-  const right=1-.25,left=1-.75;
-  return {verdict:'agree',says:`Off the right wall your roof points left: you wait ${right.toFixed(2)} revolutions, ${(right*REV).toFixed(2)} s, for beat 1. Off the left wall: ${(left*REV).toFixed(2)} s.`}}},
+  const m=side=>{const f=wallExit(side),j=f.jump,b=f.findIndex((x,k)=>k>j.i&&wallPhase(x.s,j)>=1);return {ph:j.ph,wait:(b-j.i)/hz}};
+  const R=m(1),L=m(-1);
+  return {verdict:grade(Math.abs(R.ph-.25)<.05&&Math.abs(L.ph-.75)<.05&&R.wait>2*L.wait,Math.abs(R.ph-.25)<.12),says:`Driving up the wall and jumping in the world model: off the right wall you leave at ${r0(R.ph*100)}% and reach beat 1 ${R.wait.toFixed(2)} s later; off the left wall you leave at ${r0(L.ph*100)}% and wait ${L.wait.toFixed(2)} s. Holding the tornado slows the roll, because yaw and roll share the 5.5 rad/s spin cap, so a revolution takes longer than ${REV.toFixed(2)} s here.`}}},
+ wallTouch:{claim:'Model demo: follow the ball up the wall and jump as it comes off.',run(){
+  const f=wallTouch(),k=f.findIndex(x=>x.s.touches>0);
+  if(k<0)return {verdict:'disagree',says:'The scripted run missed the ball.'};
+  const s=f[k].s,jump=f.findIndex(x=>x.c.a);
+  return {verdict:'finding',says:`The car jumps off the wall ${r0(f[jump].s.p[2])} uu up and touches the ball ${((k-jump)/hz).toFixed(2)} s later, ${r0(s.ball.p[2])} uu up. The ball leaves at ${r0(len(s.ball.v))} uu/s. Floor, wall and ball contact are estimates.`}}},
+ groundSpeed:{claim:'Gas tops out at 1410 uu/s, boost at 2300; letting go coasts, LT brakes hard.',run(){
+  const f=groundSpeed(),sp=t=>len(f[Math.round(t*hz)].s.v),stop=f.findIndex((x,j)=>j>3.2*hz&&len(x.s.v)<5);
+  return {verdict:'finding',says:`In the world model: ${r0(sp(1.2))} uu/s after 1.2 s of gas, ${r0(sp(2.4))} after 1.2 s more with boost, ${r0(sp(3.2))} after 0.8 s coasting, and stopped ${((stop-3.2*hz)/hz).toFixed(2)} s into braking. These are the RLBot wiki numbers the model is built on.`}}},
+ circle:{claim:'Your turn radius grows with speed.',run(){
+  const r=[500,1000,1400].map(v=>radius(circle(v)));
+  return {verdict:'finding',says:`Full lock in the world model: radius ${r.map(r0).join(', ')} uu at 500, 1000 and 1400 uu/s.`}}},
  tap:{claim:'Air roll a little: a short tap of LB.',run(){
   let s=start({spin:false});const u0=s.u;for(let i=0;i<hz*1.5;i++)s=step(s,patterns.tap(s,i));
   return {verdict:'finding',says:`A 0.1 s tap of LB from no roll turns the car about ${r0(deg(Math.acos(dot(u0,s.u))))}° before it stops. Holding LB is one revolution every ${REV.toFixed(2)} s.`}}},
@@ -183,6 +256,6 @@ function results(){
  if(!cache){cache={};for(const [k,c] of Object.entries(checks))cache[k]={claim:c.claim,...c.run()}}
  return cache
 }
-return {REV,at,start,revs,base,patterns,analyze,demo,pilot,course,ringRadius,rings,forward,checks,results}
+return {REV,worldDemos,wallExit,wallTouch,groundSpeed,circle,screenPhase,at,start,revs,base,patterns,analyze,demo,pilot,course,ringRadius,rings,forward,checks,results}
 })();
 if(typeof module!=='undefined')module.exports=Patterns;
