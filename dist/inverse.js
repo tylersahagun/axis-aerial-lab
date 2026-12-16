@@ -17,7 +17,7 @@ const Inverse=(()=>{
   }
   for(const roll of [-1,0,1]){
    const spin=dot(s.w,s.f),endSpin=dot(next,s.f);
-   const expected=spin+(36.08*roll-4.472*spin)/hz;
+   const expected=spin+(-36.08*roll-4.472*spin)/hz;
    if(!capped&&Math.abs(expected-endSpin)>1e-7)continue;
    // Rescaling after clipping preserves direction. For a known digital
    // roll command, the forward component fixes the missing magnitude.
