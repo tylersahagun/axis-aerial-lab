@@ -100,11 +100,11 @@ function wirePlayer(){
  $('#prate').onchange=e=>Player.rate(+e.target.value);$$('[data-view]').forEach(b=>b.onclick=()=>Player.view(b.dataset.view));
 }
 // Put a card's score and demo on the page.
-function show(c,scoreHost){
+function show(c,scoreHost,extra={}){
  const f=framesFor(c),plate=$('.plate'),none=$('#nodemo');
  if(!f){scoreHost.innerHTML='';if(plate)plate.hidden=true;if(none)none.hidden=false;Player.load(null,null,null);return}
  if(plate)plate.hidden=false;if(none)none.hidden=true;
- const sc=Score.mount(scoreHost,f,{rev:isRev(c),bars:c.bars},{side:store.side,binds:store.binds});
+ const sc=Score.mount(scoreHost,f,{rev:isRev(c),bars:c.bars},{side:store.side,binds:store.binds,...extra});
  Player.load($('#pview'),f,sc,c.demo==='rings');
  return sc
 }
@@ -113,7 +113,8 @@ function show(c,scoreHost){
 function today(){
  const cur=X.byId[store.current]||X.lessons[0],warm=X.warmUp(cur.id,day()),track=X.lessons.filter(l=>l.phase==='track'),t=track[day()%track.length];
  const total=warm.reduce((a,w)=>a+w.seconds,0),date=new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});
- const part=X.cards[cur.parts[0]];
+ const part=X.cards[cur.parts[0]],recent=Practice.blocks(store.log,cur.id).slice(-6),prev=Practice.last(store.log,Practice.dateKey());
+ const moveOn=Practice.ready(store.log,cur.id)&&!['consistent','matches'].includes(stageOf(cur.id))?X.next(cur.id):null;
  return {title:'Today',html:`<div class="wrap today">
  <header class="head"><h1>Today</h1><p class="date">${esc(date)}</p></header>
  <div class="split">
@@ -121,15 +122,109 @@ function today(){
    <section class="block"><h2><span>Warm-up</span><span class="time">${total?mmss(total):''}</span></h2>
     ${warm.length?`<div class="lines">${warm.map(w=>lessonLine(X.byId[w.lesson],{time:mmss(w.seconds)})).join('')}</div><p class="note">Run each one quickly, flying vertically. Crashing is fine.</p>`
      :`<p class="note">No warm-up yet. It starts once you have an exercise behind you.</p>`}</section>
-   <section class="block"><h2><span>Current step</span></h2>${lessonLine(cur,{big:true})}<p class="goal">${esc(mirror(cur.goal))}</p>
-    <p class="drill"><b>In game:</b> ${esc(mirror(cur.drill.do||cur.drill.steps[0]))} <span class="target">${cur.drill.target?`Target ${cur.drill.target} of 10.`:''}</span></p></section>
-   ${t&&t.id!==cur.id?`<section class="block"><h2><span>If you have time</span></h2>${lessonLine(t)}</section>`:''}
-   <p class="actions"><a class="btn primary" href="#/lesson/${cur.id}">Open ${esc(cur.title)}</a></p>
+   <section class="block"><h2><span>Current step</span><span class="time">15:00</span></h2>${lessonLine(cur,{big:true})}<p class="goal">${esc(mirror(cur.goal))}</p>
+    <p class="drill"><b>In game:</b> ${esc(mirror(cur.drill.do||cur.drill.steps[0]))} <span class="target">${cur.drill.target?`Target ${cur.drill.target} of 10.`:''}</span></p>
+    ${recent.length?`<p class="tally" aria-label="Your last blocks of 10">${recent.map(n=>`<span class="${n>=(cur.drill.target||11)?'hit':''}">${n}</span>`).join('')}<em>last ${recent.length} block${recent.length>1?'s':''} of 10</em></p>`:''}
+    ${moveOn?`<p class="moveon">Your last three blocks reached ${cur.drill.target}. <button class="btn small" id="moveon">Mark consistent and move on to ${esc(moveOn.no)}</button></p>`:''}</section>
+   ${t&&t.id!==cur.id?`<section class="block"><h2><span>If you have time</span><span class="time">5:00</span></h2>${lessonLine(t)}</section>`:''}
+   <p class="actions"><a class="btn primary" href="#/session">Start session · ${Math.round((total+900+(t&&t.id!==cur.id?300:0))/60)} min</a><a class="btn ghost" href="#/lesson/${cur.id}">Open the lesson</a></p>
+   ${prev?`<p class="note">Last session, ${esc(prettyDate(prev))}: ${Practice.day(store.log,prev).map(x=>`${esc(X.byId[x.lesson].no)} best ${x.best} of 10`).join(', ')}.</p>`:''}
   </div>
   <aside class="stand" aria-label="${esc(part.title)}"><div class="stand-head"><h2>${esc(cur.no)} · ${esc(part.title)}</h2></div><div id="score" class="score-host"></div>${demoBlock()}<p id="nodemo" class="note" hidden>No demo for this one.</p></aside>
  </div></div>`,
- after(){wirePlayer();show(part,$('#score'))}}
+ after(){wirePlayer();show(part,$('#score'));
+  const mo=$('#moveon');if(mo)mo.onclick=()=>{store.stages[cur.id]='consistent';store.current=moveOn.id;save();route()}}}
 }
+
+// ---- The session: one item at a time, big enough to read from the game screen
+let S=null;
+const KIND={warm:'Warm-up',step:'Current step',track:'If you have time'};
+function newSession(){S={date:Practice.dateKey(),items:Practice.plan(store.current,day()),k:0,left:null,running:false,ends:0};S.left=S.items[0].seconds}
+function sessionView(){
+ if(!S||S.date!==Practice.dateKey())newSession();
+ const it=S.items[S.k],l=X.byId[it.lesson],nx=S.items[S.k+1],part=X.cards[l.parts[0]];
+ return {title:'Session',cls:'in-session',html:`<div class="session">
+ <div class="wrap s-bar"><p class="s-step"><b>${S.k+1}</b> of ${S.items.length} · ${KIND[it.kind]}</p>
+  <p class="s-help"><kbd>Space</kbd> start or pause <kbd>N</kbd> next <kbd>B</kbd> back <kbd>0</kbd>–<kbd>9</kbd> log reps (<kbd>0</kbd> is 10) <kbd>Esc</kbd> end</p></div>
+ <div class="wrap s-grid">
+  <section class="s-left" aria-live="polite">
+   <div class="s-name"><span class="s-no">${esc(l.no)}</span><h1>${esc(l.title)}</h1></div>
+   <p class="s-cue">${esc(mirror(l.drill.do||l.drill.steps.join(' ')))}</p>
+   <div id="score" class="score-host"></div>
+   ${keyList(part)}
+  </section>
+  <section class="s-right">
+   <div class="s-clock"><span id="sclock" class="s-time">${mmss(Math.ceil(S.left))}</span><button class="btn primary" id="sgo">${S.running?'Pause':'Start'}</button></div>
+   <div class="s-log"><h2 id="slogh">How many of 10 landed?</h2><div class="s-nums" role="group" aria-labelledby="slogh">${[...Array(11)].map((_,n)=>`<button class="btn" data-n="${n}">${n}</button>`).join('')}</div>
+    <p class="s-blocks" id="sblocks" role="status"></p></div>
+   ${demoBlock()}<p id="nodemo" class="note" hidden>No demo for this one.</p>
+  </section>
+ </div>
+ <div class="wrap s-foot"><button class="btn ghost" id="sprev" ${S.k?'':'disabled'}>Back</button>
+  <p class="s-next">${nx?`Next: <b>${esc(X.byId[nx.lesson].no)} ${esc(X.byId[nx.lesson].title)}</b> · ${mmss(nx.seconds)}`:'Last one today'}</p>
+  ${nx?'<button class="btn" id="snext">Next</button>':''}<a class="btn ghost" href="#/session/done" id="send">End session</a></div>
+ </div>`,
+ after(){
+  wirePlayer();show(part,$('#score'),{perLine:innerWidth>=1200?2:1});blocksText();
+  $('#sgo').onclick=toggleClock;$$('[data-n]').forEach(b=>b.onclick=()=>logBlock(+b.dataset.n));
+  $('#sprev').onclick=()=>goItem(S.k-1);const n=$('#snext');if(n)n.onclick=()=>goItem(S.k+1);
+ },
+ keys(e){
+  if(e.key===' '){e.preventDefault();toggleClock();return true}
+  if(/^[0-9]$/.test(e.key)){logBlock(e.key==='0'?10:+e.key);return true}
+  if(e.key==='n'||e.key==='N'||e.key==='ArrowRight'){goItem(S.k+1);return true}
+  if(e.key==='b'||e.key==='B'||e.key==='ArrowLeft'){goItem(S.k-1);return true}
+  if(e.key==='Escape'){location.hash='#/session/done';return true}
+ }}
+}
+function goItem(k){if(k<0||k>=S.items.length)return;S.k=k;S.left=S.items[k].seconds;if(S.running)S.ends=Date.now()+S.left*1000;route()}
+function toggleClock(){
+ S.running=!S.running;if(S.running){S.ends=Date.now()+S.left*1000;sound(true)}
+ const b=$('#sgo');if(b)b.textContent=S.running?'Pause':'Start'
+}
+function logBlock(n){
+ const it=S.items[S.k];store.log.push({d:Practice.dateKey(),l:it.lesson,n});
+ if(!stageOf(it.lesson))store.stages[it.lesson]='learning';save();blocksText(n)
+}
+function blocksText(just){
+ const el=$('#sblocks');if(!el)return;const it=S.items[S.k],b=Practice.blocks(store.log,it.lesson,Practice.dateKey());
+ el.innerHTML=b.length?`Today: ${b.map(n=>`<span class="${n>=8?'hit':''}">${n}</span>`).join('')}${just!==undefined?` <em>logged ${just} of 10</em>`:''}`:'Nothing logged for this one yet.'
+}
+// A short tone when a timed line ends: you are looking at the game, not at this screen.
+let audio=null;
+function sound(prime){
+ try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();if(prime){audio.resume();return}
+  [0,.22].forEach(t=>{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.setValueAtTime(.0001,audio.currentTime+t);
+   g.gain.exponentialRampToValueAtTime(.25,audio.currentTime+t+.02);g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+t+.18);
+   o.connect(g).connect(audio.destination);o.start(audio.currentTime+t);o.stop(audio.currentTime+t+.2)})}catch{}
+}
+setInterval(()=>{
+ if(!S||!S.running)return;
+ S.left=Math.max(0,(S.ends-Date.now())/1000);
+ const c=$('#sclock');if(c){c.textContent=mmss(Math.ceil(S.left));c.classList.toggle('soon',S.left<=10)}
+ if(S.left<=0){sound();const it=S.items[S.k];
+  // Warm-up lines run on into the next one; the current step and the track wait for you.
+  if(it.kind==='warm'&&S.k+1<S.items.length){S.k++;S.left=S.items[S.k].seconds;S.ends=Date.now()+S.left*1000;if(location.hash.startsWith('#/session'))route()}
+  else{S.running=false;const b=$('#sgo');if(b)b.textContent='Start'}}
+},250);
+function doneView(){
+ const date=Practice.dateKey(),rows=Practice.day(store.log,date);if(S)S.running=false;
+ const offers=rows.filter(r=>r.ready&&!['consistent','matches'].includes(stageOf(r.lesson)));
+ return {title:'Session done',html:`<div class="wrap narrow done">
+ <header class="head"><h1>Session done</h1><p class="date">${esc(prettyDate(date))}</p></header>
+ ${rows.length?`<div class="lines results">${rows.map(r=>{const l=X.byId[r.lesson];return `<a class="line" href="#/lesson/${l.id}"><span class="no">${esc(l.no)}</span><span class="ti">${esc(l.title)}<span class="tally">${r.blocks.map(n=>`<span class="${n>=(l.drill.target||11)?'hit':''}">${n}</span>`).join('')}</span></span><span class="time">${r.best}<small>/10</small></span>${stageMark(l.id)}</a>`}).join('')}</div>`
+  :'<p class="note">Nothing logged today. Log a block with the number keys during a session: how many of 10 reps landed.</p>'}
+ ${offers.map(r=>{const l=X.byId[r.lesson],n=X.next(l.id);return `<section class="block offer"><h2><span>${esc(l.no)} ${esc(l.title)} is consistent</span></h2>
+  <p class="note">Your last three blocks all reached ${l.drill.target} of 10.</p>
+  <p class="actions"><button class="btn primary" data-promote="${l.id}" data-move="${store.current===l.id&&n?n.id:''}">${store.current===l.id&&n?`Mark consistent, move on to ${esc(n.no)}`:'Mark consistent'}</button></p></section>`}).join('')}
+ <p class="actions"><a class="btn" href="#/today">Back to today</a><button class="btn ghost" id="again">New session</button></p>
+ </div>`,
+ after(){
+  $$('[data-promote]').forEach(b=>b.onclick=()=>{store.stages[b.dataset.promote]='consistent';if(b.dataset.move)store.current=b.dataset.move;save();route()});
+  $('#again').onclick=()=>{newSession();location.hash='#/session'}
+ }}
+}
+const prettyDate=k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})};
 
 function path(){
  return {title:'Path',html:`<div class="wrap path">
@@ -208,6 +303,8 @@ function settings(first){
     <select name="current" aria-label="Current step">${X.lessons.map(l=>`<option ${opt(l.id,store.current)}>${l.no} · ${esc(l.title)}</option>`).join('')}</select></span></label></fieldset>
   <p class="actions"><button class="btn primary" type="submit">${first?'Start practising':'Save'}</button>${first?'':'<a class="btn ghost" href="#/today">Cancel</a>'}</p>
  </form>
+ ${first?'':`<section class="block"><h2><span>Your progress</span></h2><p class="note">Kept in this browser only: ${store.log.length} block${store.log.length===1?'':'s'} logged. Download a copy to keep it or move it to another computer.</p>
+  <p class="actions"><button class="btn" id="export" type="button">Download progress</button><label class="btn ghost" for="import">Load progress</label><input type="file" id="import" accept="application/json,.json" class="sr"></p><p class="note" id="iomsg" role="status"></p></section>`}
  ${first?'':`<section class="block"><h2><span>Camera and drills</span></h2><p class="note">Camera settings, the orbit and fast aerial drills, Freeplay with the ball, the reset comparison and clip review are in the <a href="lab.html">Lab</a>.</p></section>`}
  </div>`,
  after(){
@@ -215,7 +312,11 @@ function settings(first){
   f.current.onchange=()=>{f.start.value='pick'};
   f.onsubmit=e=>{e.preventDefault();
    store.side=f.side.value;for(const [k] of binds)store.binds[k]=f[k].value;
-   store.current=f.start.value==='new'?'revolution':f.current.value;store.setup=true;save();cache.clear();location.hash='#/today'}
+   store.current=f.start.value==='new'?'revolution':f.current.value;store.setup=true;save();cache.clear();S=null;location.hash='#/today'};
+  const ex=$('#export');if(ex)ex.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(store,null,1)],{type:'application/json'}));a.download='axis-progress-'+Practice.dateKey()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+  const im=$('#import');if(im)im.onchange=async()=>{const file=im.files[0];if(!file)return;
+   try{const o=JSON.parse(await file.text());if(!Practice.valid(o))throw 0;store={...blank(),...o,binds:{...blank().binds,...o.binds},setup:true};save();S=null;route();$('#iomsg').textContent='Loaded '+o.log.length+' block'+(o.log.length===1?'':'s')+' from '+file.name+'.'}
+   catch{$('#iomsg').textContent='That file is not an Axis progress file. Nothing changed.'}};
  }}
 }
 
@@ -229,18 +330,23 @@ function route(){
  else if(h[0]==='path')v=path();
  else if(h[0]==='lesson')v=lesson(h[1],h[2]);
  else if(h[0]==='settings')v=settings(false);
+ else if(h[0]==='session')v=h[1]==='done'?doneView():sessionView();
  if(!v){v=today();if(h[0]&&h[0]!=='today')history.replaceState(null,'','#/today')}
- const main=$('#main');main.innerHTML=v.html;document.title='Axis · '+v.title;
- $$('.nav a').forEach(a=>a.setAttribute('aria-current',a.dataset.nav===(h[0]==='lesson'?'path':h[0]||'today')?'page':'false'));
+ const main=$('#main');main.innerHTML=v.html;document.title='Axis · '+v.title;view=v;
+ document.body.classList.toggle('in-session',v.cls==='in-session');
+ $$('.nav a').forEach(a=>a.setAttribute('aria-current',a.dataset.nav===(h[0]==='lesson'?'path':h[0]==='session'?'today':h[0]||'today')?'page':'false'));
  $('#side').textContent='Air roll '+store.side;
  if(v.after)v.after();
  main.focus({preventScroll:true});scrollTo(0,0)
 }
 addEventListener('hashchange',route);
 // Space plays and pauses the demo, R restarts it, and the number keys pick a lesson's part.
+let view=null;
 addEventListener('keydown',e=>{
- if(e.target.closest('input,select,textarea')||e.metaKey||e.ctrlKey||e.altKey)return;
- if(e.key===' '&&!e.target.closest('button,a')&&$('#pview')){e.preventDefault();Player.toggle()}
+ const t=e.target instanceof Element?e.target:document.body;
+ if(t.closest('input,select,textarea')||e.metaKey||e.ctrlKey||e.altKey)return;
+ if(view&&view.keys&&view.keys(e))return;
+ if(e.key===' '&&!t.closest('button,a')&&$('#pview')){e.preventDefault();Player.toggle()}
  else if((e.key==='r'||e.key==='R')&&$('#pview'))Player.restart();
  else if(/^[1-9]$/.test(e.key)){const t=$$('[data-part]')[+e.key-1];if(t)t.click()}
 });
